@@ -1,0 +1,102 @@
+{
+  "name": "deplens",
+  "displayName": "deplens",
+  "description": "See, explain and manage your project's dependencies.",
+  "version": "0.0.1",
+  "publisher": "fabenejr",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/fabenejr/deplens-vscode.git"
+  },
+  "type": "module",
+  "main": "./dist/extension.cjs",
+  "engines": {
+    "vscode": "^1.100.0"
+  },
+  "deplens": {
+    "version": "0.1.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "keywords": [
+    "dependencies",
+    "npm",
+    "pnpm",
+    "python",
+    "rust"
+  ],
+  "extensionKind": [
+    "workspace"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false,
+      "description": "deplens reads the repository and can run its package manager to plan and apply dependency changes."
+    },
+    "virtualWorkspaces": false
+  },
+  "activationEvents": [
+    "workspaceContains:pnpm-lock.yaml",
+    "workspaceContains:package-lock.json",
+    "workspaceContains:uv.lock",
+    "workspaceContains:Cargo.lock"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "command": "deplens.openDashboard",
+        "title": "Open Dashboard",
+        "category": "deplens"
+      },
+      {
+        "command": "deplens.start",
+        "title": "Start Server",
+        "category": "deplens"
+      },
+      {
+        "command": "deplens.stop",
+        "title": "Stop Server",
+        "category": "deplens"
+      },
+      {
+        "command": "deplens.restart",
+        "title": "Restart Server",
+        "category": "deplens"
+      },
+      {
+        "command": "deplens.showOutput",
+        "title": "Show Output",
+        "category": "deplens"
+      }
+    ],
+    "configuration": {
+      "title": "deplens",
+      "properties": {
+        "deplens.path": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "markdownDescription": "Absolute path to a `deplens` executable. When empty, the one shipped with the extension is used, then the one on `PATH`. Cannot be set by a workspace."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc",
+    "test": "node --test \"src/**/*.test.ts\"",
+    "build": "node esbuild.mjs",
+    "watch": "node esbuild.mjs --watch",
+    "vscode:prepublish": "npm run typecheck && node esbuild.mjs --production",
+    "fetch-binary": "node scripts/fetch-binary.mjs",
+    "package": "vsce package --no-dependencies"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.7",
+    "@types/vscode": "~1.100.0",
+    "@vscode/vsce": "^4.1.1",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.0.2"
+  }
+}
