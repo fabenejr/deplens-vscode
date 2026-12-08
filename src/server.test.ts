@@ -1,8 +1,12 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { startServer } from './server.ts'
+import { packageDetail, snapshot } from './client.ts'
+import { groupProblems } from './problems.ts'
+import { parseSession, startServer } from './server.ts'
+import { whyChains } from './why.ts'
 
 const token = 'ab'.repeat(32)
+const session = { apiVersion: 1, version: '0.2.0', url: 'http://127.0.0.1:4317', token }
 
 // Node itself stands in for deplens.
 function fake(script: string, options: { timeoutMs?: number } = {}) {
@@ -24,15 +28,29 @@ function fake(script: string, options: { timeoutMs?: number } = {}) {
   return { server, lines, exited, exits: () => exits }
 }
 
-const announce = `process.stdout.write('open: http://127.0.0.1:4317/#token=${token}\\r\\n')`
+const announce = `console.log(${JSON.stringify(JSON.stringify(session))})`
 const forever = `setInterval(() => {}, 1000)`
 
-test('reads the address and keeps the token out of the log', async () => {
-  const { server, lines, exits } = fake(`${announce}; ${forever}`)
-  assert.deepEqual(await server.ready, { origin: 'http://127.0.0.1:4317', token })
+test('reads the session and logs only stderr', async () => {
+  const { server, lines, exits } = fake(`console.error('serving #token=${token}'); ${announce}; ${forever}`)
+  assert.deepEqual(await server.ready, { origin: session.url, token })
   await server.stop()
-  assert.deepEqual(lines, ['open: http://127.0.0.1:4317/#token=<redacted>'])
+  assert.deepEqual(lines, ['serving #token=<redacted>'])
   assert.equal(exits(), 0, 'stop() is not an unexpected exit')
+})
+
+test('refuses a session it cannot trust, without repeating the token', () => {
+  const parse = (change: object) => () => parseSession(JSON.stringify({ ...session, ...change }))
+  assert.throws(parse({ apiVersion: 2 }), /API version 2/)
+  assert.throws(parse({ url: 'http://example.com:80' }), /loopback/)
+  assert.throws(parse({ token: 'short' }), /token/)
+  assert.throws(() => parseSession(`open: ${token}`), (error: Error) => !error.message.includes(token))
+})
+
+test('says when deplens is too old', async () => {
+  const { server } = fake(`console.error('flag provided but not defined: -json\\nUsage of ui:'); process.exit(2)`)
+  await assert.rejects(server.ready, /too old/)
+  await server.stop()
 })
 
 test('reports the error deplens printed when it exits early', async () => {
@@ -65,23 +83,28 @@ test('rejects when the executable cannot be run', async () => {
   await server.stop()
 })
 
-// Set DEPLENS_BIN and DEPLENS_FIXTURE to check against a real deplens.
+// Set DEPLENS_BIN and DEPLENS_FIXTURE (the pnpm test workspace of deplens) to
+// check against a real deplens.
 const { DEPLENS_BIN: bin, DEPLENS_FIXTURE: fixture } = process.env
 
-test('serves the API of a real deplens', { skip: !bin || !fixture }, async () => {
+test('finds the problems of a real deplens', { skip: !bin || !fixture }, async () => {
   const server = startServer({
     command: bin!,
-    args: ['ui', '-no-open', '-dir', fixture!],
+    args: ['ui', '-no-open', '-json', '-dir', fixture!],
     cwd: fixture!,
     log: () => {},
     onExit: () => {},
   })
   try {
-    const session = await server.ready
-    const response = await fetch(`${session.origin}/api/overview`, {
-      headers: { Authorization: `Bearer ${session.token}` },
-    })
-    assert.equal(response.status, 200)
+    const running = await server.ready
+    const groups = groupProblems(await snapshot(running))
+    const of = (title: string) => groups.find((g) => g.title === title)!.problems
+    assert.deepEqual(of('Version drift')[0]!.locations.map((l) => l.file), ['apps/api/package.json', 'apps/web/package.json'])
+    assert.equal(of('Deprecated')[0]!.locations[0]!.file, 'apps/web/package.json')
+    assert.equal(of('Peer dependencies')[0]!.locations[0]!.dependency, '@testing-library/react-hooks')
+    assert.deepEqual(of('Undeclared imports')[0]!.locations[0]!.line, 7)
+    assert.ok(whyChains(await packageDetail(running, 'react')).includes('@fixture/web → react@19.1.0'))
+    await assert.rejects(packageDetail(running, 'not-installed'), /not installed/)
   } finally {
     await server.stop()
   }

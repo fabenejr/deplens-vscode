@@ -32,6 +32,7 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run package
+      - run: npm run check-bundle
 
   # Checks that the extension still understands what deplens prints.
   contract:
