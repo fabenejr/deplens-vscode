@@ -1,6 +1,6 @@
 import * as vscode from 'vscode'
 import type { Model } from './annotations.ts'
-import type { Dependency, Workspace } from './deps.ts'
+import { references, type Dependency, type Workspace } from './deps.ts'
 
 type Item = Workspace | Dependency | { file: string; line: number; symbols: string }
 
@@ -21,10 +21,7 @@ export class DependencyTree implements vscode.TreeDataProvider<Item> {
     if (!item) return model.workspaces
     if ('dependencies' in item) return item.dependencies
     if (!('packageName' in item)) return []
-    const references = model.details.get(item.packageName)?.usage?.references ?? []
-    return references
-      .filter((r) => r.version === item.version)
-      .map((r) => ({ file: r.file, line: r.line, symbols: r.symbols.join(', ') }))
+    return references(model.details.get(item.packageName), item).map((r) => ({ file: r.file, line: r.line, symbols: r.symbols.join(', ') }))
   }
 
   getTreeItem(item: Item): vscode.TreeItem {
@@ -46,7 +43,7 @@ export class DependencyTree implements vscode.TreeDataProvider<Item> {
       }
       return node
     }
-    const used = this.model?.details.get(item.packageName)?.usage?.references.some((r) => r.version === item.version)
+    const used = references(this.model?.details.get(item.packageName), item).length > 0
     const node = new vscode.TreeItem(item.key, used ? Collapsed : None)
     node.description = [item.version, item.kind === 'prod' ? '' : item.kind, ...item.notes].filter(Boolean).join(' · ')
     // A plain string: the text comes from the lockfile and is not Markdown.

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Overview, PackageDetail } from './api-types.ts'
-import { annotation, importedPackage, workspaces } from './deps.ts'
+import { annotation, importedPackage, references, workspaces } from './deps.ts'
 import type { Group } from './problems.ts'
 
 const overview = {
@@ -45,6 +45,18 @@ test('lists what each workspace declares, with its problems', () => {
   const [dependency] = web!.dependencies
   assert.equal(dependency!.change, 'align')
   assert.equal(annotation(dependency!), '⚠ 19.1.0 · drift: 18.3.1, 19.1.0')
+})
+
+test('lists only the imports of the workspace that declares it', () => {
+  const ref = (workspace: string, version: string, file: string) => ({ workspace, version, file })
+  const detail = {
+    usage: {
+      references: [ref('web', '19.1.0', 'a.ts'), ref('ui', '19.1.0', 'b.ts'), ref('web', '18.3.1', 'c.ts')],
+    },
+  } as unknown as PackageDetail
+  const [web] = workspaces(overview, [react], groups)
+  assert.deepEqual(references(detail, web!.dependencies[0]!).map((r) => r.file), ['a.ts'])
+  assert.deepEqual(references(undefined, web!.dependencies[0]!), [])
 })
 
 test('finds the package a line imports', () => {

@@ -1,4 +1,4 @@
-import { relative, sep } from 'node:path'
+import { isAbsolute, relative, sep } from 'node:path'
 import * as vscode from 'vscode'
 import type { PackageDetail } from './api-types.ts'
 import { packageDetail } from './client.ts'
@@ -159,8 +159,10 @@ export class Annotations implements vscode.CodeLensProvider, vscode.HoverProvide
   /** The document's path in the repository deplens read. */
   private fileOf(document: vscode.TextDocument): string | undefined {
     if (!this.model || document.uri.scheme !== 'file') return undefined
-    const file = relative(this.model.root.fsPath, document.uri.fsPath).split(sep).join('/')
-    return file.startsWith('..') ? undefined : file
+    const file = relative(this.model.root.fsPath, document.uri.fsPath)
+    // On Windows, a file on another drive comes back absolute.
+    if (isAbsolute(file) || file === '..' || file.startsWith(`..${sep}`)) return undefined
+    return file.split(sep).join('/')
   }
 
   private workspaceOf(document: vscode.TextDocument): Workspace | undefined {
