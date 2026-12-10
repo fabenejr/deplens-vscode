@@ -1,8 +1,10 @@
-import type { EdgeRef, Overview, PackageDetail } from './api-types.ts'
+import type { CodeRef, EdgeRef, Overview, PackageDetail } from './api-types.ts'
 import type { Group } from './problems.ts'
 
 /** A dependency one workspace declares. */
 export interface Dependency {
+  /** The name of the workspace that declares it. */
+  workspace: string
   /** The key in the manifest, which differs from `packageName` for an alias. */
   key: string
   packageName: string
@@ -39,6 +41,7 @@ export function workspaces(overview: Overview, details: PackageDetail[], groups:
       if (!workspace) continue
       const key = edge.alias ?? detail.name
       const dependency: Dependency = {
+        workspace: workspace.name,
         key,
         packageName: detail.name,
         version: detail.nodes[edge.to]?.version ?? '',
@@ -81,6 +84,11 @@ function noteOf(group: string, description: string): string {
   if (group === 'Deprecated') return 'deprecated'
   if (group === 'Several versions') return `also installed: ${description}`
   return group.toLowerCase()
+}
+
+/** The imports of a dependency in the workspace that declares it. */
+export function references(detail: PackageDetail | undefined, { workspace, version }: Dependency): CodeRef[] {
+  return (detail?.usage?.references ?? []).filter((r) => r.workspace === workspace && r.version === version)
 }
 
 /** The text shown at the end of a dependency's line in a manifest. */

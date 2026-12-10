@@ -187,6 +187,10 @@
     "menus": {
       "commandPalette": [
         {
+          "command": "deplens.planChange",
+          "when": "!deplens.noPlan"
+        },
+        {
           "command": "deplens.openPackage",
           "when": "false"
         },
@@ -223,7 +227,7 @@
         },
         {
           "command": "deplens.planChange",
-          "when": "view =~ /^deplens\\.(problems|dependencies)$/ && deplens.state == running",
+          "when": "(view =~ /^deplens\\.(problems|dependencies)$/ && deplens.state == running) && !deplens.noPlan",
           "group": "navigation"
         },
         {
@@ -250,7 +254,7 @@
       "view/item/context": [
         {
           "command": "deplens.planChange",
-          "when": "(view == deplens.problems || view == deplens.dependencies) && viewItem == package",
+          "when": "((view == deplens.problems || view == deplens.dependencies) && viewItem == package) && !deplens.noPlan",
           "group": "inline"
         },
         {

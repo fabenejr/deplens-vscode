@@ -173,6 +173,7 @@ function reset(): void {
   problems.clear()
   tree.show(undefined, [])
   changes.clear()
+  setNoPlan(false)
   view.message = undefined
   view.badge = undefined
   dependencyTree.show(undefined)
@@ -213,6 +214,7 @@ async function refresh(): Promise<void> {
   if (!result || mine !== generation) return
   const { data, groups, model, found } = result
 
+  setNoPlan(!data.overview.capabilities.plan)
   problems.clear()
   problems.set(found)
   tree.show(current.folder.uri, groups)
@@ -260,6 +262,11 @@ function setStatus(state: 'stopped' | 'starting' | 'running'): void {
   status.text = `${icon} deplens`
   status.tooltip = `deplens is ${state}. Click to open the dashboard.`
   void vscode.commands.executeCommand('setContext', 'deplens.state', state)
+}
+
+/** Hides "Plan a Change" once deplens says it cannot plan for this project. */
+function setNoPlan(value: boolean): void {
+  void vscode.commands.executeCommand('setContext', 'deplens.noPlan', value)
 }
 
 function messageOf(error: unknown): string {
