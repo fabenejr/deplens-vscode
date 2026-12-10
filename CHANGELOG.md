@@ -12,7 +12,7 @@ First public preview, published as `fabenejr.deplens` with the display name "dep
 
 ### Added
 
-- Start, stop and restart deplens for a workspace folder, and open its dashboard.
+- Start, stop and restart deplens for a workspace folder, and open its dashboard in an editor tab, or in the browser with **Open Dashboard in Browser** or `deplens.dashboard.openIn`. The editor tab needs deplens 0.3.0 or newer; with an older one the dashboard opens in the browser.
 - One package per platform (`linux-x64`, `linux-arm64`, `darwin-x64`, `darwin-arm64`, `win32-x64`), with the deplens binary inside, verified against its release checksums and build attestation when packaged.
 - Problem view, diagnostics in `package.json` and source files, and a hover that says why a dependency is installed.
 - A deplens icon in the Activity Bar, with the dependencies of each workspace.

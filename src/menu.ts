@@ -28,7 +28,8 @@ export function menuItems(state: MenuState): MenuItem[] {
 
   if (state.server === 'stopped') add('deplens.start', 'play', 'Start deplens', 'Analyze the dependencies of this folder')
   if (state.server !== 'stopped') {
-    add('deplens.openDashboard', 'globe', 'Open Dashboard', 'Graph, versions and problems in the browser')
+    add('deplens.openDashboard', 'globe', 'Open Dashboard', 'Graph, versions and problems in an editor tab')
+    add('deplens.openDashboardInBrowser', 'link-external', 'Open Dashboard in Browser', 'The same dashboard in your web browser')
   }
   if (running) add('deplens.refresh', 'refresh', 'Refresh Problems', 'Read the lockfile and the problems again')
   if (running && !state.noPlan) {

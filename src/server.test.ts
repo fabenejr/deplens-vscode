@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { packageDetail, snapshot } from './client.ts'
 import { groupProblems } from './problems.ts'
-import { parseSession, startServer } from './server.ts'
+import { EmbedUnsupported, parseSession, startServer } from './server.ts'
 import { whyChains } from './why.ts'
 
 const token = 'ab'.repeat(32)
@@ -108,4 +108,9 @@ test('finds the problems of a real deplens', { skip: !bin || !fixture }, async (
   } finally {
     await server.stop()
   }
+})
+
+test('says when deplens cannot be shown in the editor', async () => {
+  const { server } = fake(`console.error('flag provided but not defined: -embed'); process.exit(2)`)
+  await assert.rejects(server.ready, EmbedUnsupported)
 })

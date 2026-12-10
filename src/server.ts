@@ -26,6 +26,13 @@ export interface RunningServer {
 
 const TOO_OLD = 'This deplens is too old for the extension; version 0.2.0 or newer is needed.'
 
+/** deplens before 0.3.0 cannot be shown in the editor; start it again without -embed. */
+export class EmbedUnsupported extends Error {
+  constructor() {
+    super('This deplens cannot show the dashboard in the editor; version 0.3.0 or newer is needed.')
+  }
+}
+
 export function redact(line: string): string {
   return line.replace(/token=[0-9a-f]+/g, 'token=<redacted>')
 }
@@ -64,6 +71,7 @@ export function startServer({ command, args, cwd, log, onExit, timeoutMs = 120_0
     let answered = false
     let lastError = ''
     let tooOld = false
+    let noEmbed = false
     const fail = (error: Error) => {
       clearTimeout(timer)
       reject(error)
@@ -86,6 +94,7 @@ export function startServer({ command, args, cwd, log, onExit, timeoutMs = 120_0
     forEachLine(child.stderr, (line) => {
       lastError = line
       if (line.includes('flag provided but not defined: -json')) tooOld = true
+      if (line.includes('flag provided but not defined: -embed')) noEmbed = true
       log(redact(line))
     })
 
@@ -96,7 +105,8 @@ export function startServer({ command, args, cwd, log, onExit, timeoutMs = 120_0
     child.once('close', (code) => {
       clearTimeout(timer)
       if (!started) {
-        reject(new Error(tooOld ? TOO_OLD : redact(lastError) || `deplens exited with code ${code} before it was ready.`))
+        if (noEmbed) reject(new EmbedUnsupported())
+        else reject(new Error(tooOld ? TOO_OLD : redact(lastError) || `deplens exited with code ${code} before it was ready.`))
       } else if (!stopping) onExit(code)
     })
   })

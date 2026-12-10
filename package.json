@@ -94,6 +94,12 @@
         "icon": "$(globe)"
       },
       {
+        "command": "deplens.openDashboardInBrowser",
+        "title": "Open Dashboard in Browser",
+        "category": "deplens",
+        "icon": "$(link-external)"
+      },
+      {
         "command": "deplens.start",
         "title": "Start Server",
         "category": "deplens",
@@ -223,6 +229,19 @@
           "type": "boolean",
           "default": true,
           "description": "Say what the import on the current line resolves to."
+        },
+        "deplens.dashboard.openIn": {
+          "type": "string",
+          "enum": [
+            "editor",
+            "browser"
+          ],
+          "enumDescriptions": [
+            "In an editor tab, next to your code. Needs deplens 0.3.0 or newer; older versions open the browser.",
+            "In your web browser."
+          ],
+          "default": "editor",
+          "description": "Where Open Dashboard shows the dashboard."
         }
       }
     },
@@ -390,6 +409,11 @@
           "command": "deplens.openWalkthrough",
           "when": "view =~ /^deplens\\.(problems|dependencies)$/",
           "group": "3_help@2"
+        },
+        {
+          "command": "deplens.openDashboardInBrowser",
+          "when": "view =~ /^deplens\\.(problems|dependencies)$/ && deplens.state == running",
+          "group": "1_actions@2"
         }
       ],
       "view/item/context": [
@@ -408,6 +432,11 @@
         {
           "command": "deplens.sendToAI",
           "when": "resourceScheme == deplens-evidence",
+          "group": "navigation"
+        },
+        {
+          "command": "deplens.openDashboardInBrowser",
+          "when": "activeWebviewPanelId == deplens.dashboard",
           "group": "navigation"
         }
       ]
