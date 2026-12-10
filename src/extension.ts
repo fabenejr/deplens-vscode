@@ -7,6 +7,7 @@ import { installedPackages, packageDetail, snapshot } from './client.ts'
 import { workspaces } from './deps.ts'
 import { DependencyTree } from './depstree.ts'
 import { hasLockfile, LOCKFILES, registerMcp } from './mcp.ts'
+import { menuItems, statusText, statusTooltip, TOOLTIP_COMMANDS, type Count, type ServerState } from './menu.ts'
 import { groupProblems, type Problem } from './problems.ts'
 import { startServer, type RunningServer, type Session } from './server.ts'
 import { diagnostics, openLocation, ProblemTree } from './views.ts'
@@ -23,6 +24,10 @@ let status: vscode.StatusBarItem
 let problems: vscode.DiagnosticCollection
 let view: vscode.TreeView<unknown>
 let changes: Changes
+let state: ServerState = 'stopped'
+let noPlan = false
+// The problems last shown, per group, for the status bar.
+let counts: Count[] = []
 const tree = new ProblemTree()
 const dependencyTree = new DependencyTree()
 const annotations = new Annotations()
@@ -33,7 +38,8 @@ let pending: NodeJS.Timeout | undefined
 export function activate(context: vscode.ExtensionContext) {
   output = vscode.window.createOutputChannel('deplens')
   status = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left)
-  status.command = 'deplens.openDashboard'
+  status.command = 'deplens.showMenu'
+  status.name = 'deplens'
   problems = vscode.languages.createDiagnosticCollection('deplens')
   view = vscode.window.createTreeView('deplens.problems', { treeDataProvider: tree })
   changes = new Changes(async () => {
@@ -82,6 +88,13 @@ export function activate(context: vscode.ExtensionContext) {
     }),
     command('deplens.openLocation', openLocation),
     command('deplens.showOutput', async () => output.show()),
+    command('deplens.showMenu', showMenu),
+    command('deplens.openSettings', async () => {
+      await vscode.commands.executeCommand('workbench.action.openSettings', '@ext:fabenejr.deplens')
+    }),
+    command('deplens.openWalkthrough', async () => {
+      await vscode.commands.executeCommand('workbench.action.openWalkthrough', 'fabenejr.deplens#deplens.gettingStarted', false)
+    }),
   )
 
   const folders = vscode.workspace.workspaceFolders ?? []
@@ -113,7 +126,6 @@ async function start(context: vscode.ExtensionContext, folder?: vscode.Workspace
 
   const binary = binaryPath(context)
   output.appendLine(`Starting ${binary} for ${folder.uri.fsPath}`)
-  setStatus('starting')
 
   const server = startServer({
     command: binary,
@@ -131,6 +143,7 @@ async function start(context: vscode.ExtensionContext, folder?: vscode.Workspace
   watcher.onDidDelete(scheduleRefresh)
   const current: Active = { folder, server, watcher }
   active = current
+  setStatus('starting')
 
   try {
     const session = await server.ready
@@ -174,6 +187,7 @@ function reset(): void {
   tree.show(undefined, [])
   changes.clear()
   setNoPlan(false)
+  counts = []
   view.message = undefined
   view.badge = undefined
   dependencyTree.show(undefined)
@@ -220,7 +234,13 @@ async function refresh(): Promise<void> {
   tree.show(current.folder.uri, groups)
   dependencyTree.show(model)
   annotations.show(model)
-  const warnings = groups.flatMap((g) => g.problems).filter((p) => p.severity === 'warning').length
+  counts = groups.map((g) => ({
+    title: g.title,
+    problems: g.problems.length,
+    warnings: g.problems.filter((p) => p.severity === 'warning').length,
+  }))
+  const warnings = counts.reduce((sum, c) => sum + c.warnings, 0)
+  setStatus('running')
   view.badge = warnings > 0 ? { value: warnings, tooltip: `${warnings} dependency warnings` } : undefined
   view.message = data.overview.reloadError
     ? `Showing the last lockfile that could be read: ${data.overview.reloadError}`
@@ -257,16 +277,37 @@ async function openDashboard({ origin, token }: Session, packageName?: string): 
   await vscode.env.openExternal(url as unknown as vscode.Uri)
 }
 
-function setStatus(state: 'stopped' | 'starting' | 'running'): void {
-  const icon = { stopped: '$(circle-outline)', starting: '$(sync~spin)', running: '$(circle-filled)' }[state]
-  status.text = `${icon} deplens`
-  status.tooltip = `deplens is ${state}. Click to open the dashboard.`
+function setStatus(next: ServerState): void {
+  state = next
   void vscode.commands.executeCommand('setContext', 'deplens.state', state)
+  const warnings = counts.reduce((sum, c) => sum + c.warnings, 0)
+  status.text = statusText(state, warnings)
+  const tooltip = new vscode.MarkdownString(statusTooltip(state, counts, active?.folder.name), true)
+  // Only the links the tooltip is built with may run a command.
+  tooltip.isTrusted = { enabledCommands: [...TOOLTIP_COMMANDS] }
+  status.tooltip = tooltip
 }
 
 /** Hides "Plan a Change" once deplens says it cannot plan for this project. */
 function setNoPlan(value: boolean): void {
+  noPlan = value
   void vscode.commands.executeCommand('setContext', 'deplens.noPlan', value)
+}
+
+/** The main actions that work right now, in one list. */
+async function showMenu(): Promise<void> {
+  const items = menuItems({ server: state, noPlan, ...changes.state }).map((item) => ({
+    label: `$(${item.icon}) ${item.label}`,
+    detail: item.detail,
+    command: item.command,
+  }))
+  const where = active ? ` · ${active.folder.name}` : ''
+  const picked = await vscode.window.showQuickPick(items, {
+    title: `deplens${where}`,
+    placeHolder: 'Choose an action',
+    matchOnDetail: true,
+  })
+  if (picked) await vscode.commands.executeCommand(picked.command)
 }
 
 function messageOf(error: unknown): string {

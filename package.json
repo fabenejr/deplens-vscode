@@ -1,13 +1,31 @@
 {
   "name": "deplens",
-  "displayName": "deplens",
-  "description": "See, explain and manage your project's dependencies.",
-  "version": "0.0.1",
+  "displayName": "deplens — Dependency Insights",
+  "description": "Find version drift, peer dependency issues, deprecated packages and undeclared imports, and plan safe upgrades for npm, pnpm, uv and Cargo projects.",
+  "version": "0.1.0",
+  "preview": true,
   "publisher": "fabenejr",
+  "author": {
+    "name": "Paulo Fabene"
+  },
   "license": "MIT",
+  "pricing": "Free",
+  "icon": "media/icon.png",
+  "galleryBanner": {
+    "color": "#1b2742",
+    "theme": "dark"
+  },
   "repository": {
     "type": "git",
     "url": "https://github.com/fabenejr/deplens-vscode.git"
+  },
+  "homepage": "https://github.com/fabenejr/deplens-vscode#readme",
+  "bugs": {
+    "url": "https://github.com/fabenejr/deplens-vscode/issues"
+  },
+  "qna": "https://github.com/fabenejr/deplens-vscode/discussions",
+  "sponsor": {
+    "url": "https://github.com/sponsors/fabenejr"
   },
   "type": "module",
   "main": "./dist/extension.cjs",
@@ -18,14 +36,32 @@
     "version": "0.2.0"
   },
   "categories": [
+    "Linters",
+    "Visualization",
+    "AI",
     "Other"
   ],
   "keywords": [
     "dependencies",
     "npm",
     "pnpm",
+    "monorepo",
+    "workspaces",
+    "upgrade",
+    "outdated",
+    "peer dependencies",
+    "deprecated",
+    "lockfile",
+    "version drift",
+    "cargo",
+    "rust",
+    "uv",
     "python",
-    "rust"
+    "mcp",
+    "supply chain",
+    "dependency graph",
+    "package.json",
+    "node"
   ],
   "extensionKind": [
     "workspace"
@@ -46,35 +82,50 @@
   "contributes": {
     "commands": [
       {
+        "command": "deplens.showMenu",
+        "title": "Show Actions…",
+        "category": "deplens",
+        "icon": "$(list-selection)"
+      },
+      {
         "command": "deplens.openDashboard",
         "title": "Open Dashboard",
-        "category": "deplens"
+        "category": "deplens",
+        "icon": "$(globe)"
       },
       {
         "command": "deplens.start",
         "title": "Start Server",
-        "category": "deplens"
+        "category": "deplens",
+        "icon": "$(play)",
+        "enablement": "deplens.state != running && deplens.state != starting"
       },
       {
         "command": "deplens.stop",
         "title": "Stop Server",
-        "category": "deplens"
+        "category": "deplens",
+        "icon": "$(debug-stop)",
+        "enablement": "deplens.state == running || deplens.state == starting"
       },
       {
         "command": "deplens.restart",
         "title": "Restart Server",
-        "category": "deplens"
+        "category": "deplens",
+        "icon": "$(debug-restart)",
+        "enablement": "deplens.state == running || deplens.state == starting"
       },
       {
         "command": "deplens.showOutput",
         "title": "Show Output",
-        "category": "deplens"
+        "category": "deplens",
+        "icon": "$(output)"
       },
       {
         "command": "deplens.refresh",
         "title": "Refresh Problems",
         "category": "deplens",
-        "icon": "$(refresh)"
+        "icon": "$(refresh)",
+        "enablement": "deplens.state == running"
       },
       {
         "command": "deplens.openPackage",
@@ -85,7 +136,8 @@
       {
         "command": "deplens.openLocation",
         "title": "Open Location",
-        "category": "deplens"
+        "category": "deplens",
+        "icon": "$(go-to-file)"
       },
       {
         "command": "deplens.planChange",
@@ -122,6 +174,25 @@
         "title": "Discard Plan",
         "category": "deplens",
         "icon": "$(close)"
+      },
+      {
+        "command": "deplens.openSettings",
+        "title": "Open Settings",
+        "category": "deplens",
+        "icon": "$(gear)"
+      },
+      {
+        "command": "deplens.openWalkthrough",
+        "title": "Get Started",
+        "category": "deplens",
+        "icon": "$(book)"
+      }
+    ],
+    "keybindings": [
+      {
+        "command": "deplens.showMenu",
+        "key": "ctrl+alt+shift+d",
+        "mac": "cmd+alt+shift+d"
       }
     ],
     "configuration": {
@@ -155,6 +226,15 @@
         }
       }
     },
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "deplens",
+          "title": "deplens",
+          "icon": "media/deplens.svg"
+        }
+      ]
+    },
     "views": {
       "deplens": [
         {
@@ -175,20 +255,41 @@
     "viewsWelcome": [
       {
         "view": "deplens.dependencies",
-        "contents": "deplens is not running.\n[Start deplens](command:deplens.start)\nIt needs a folder with a lockfile.",
+        "contents": "deplens shows version drift, peer dependency issues, deprecated packages and undeclared imports for npm, pnpm, uv and Cargo projects. It needs a folder with a lockfile at its root.\n[$(play) Start deplens](command:deplens.start)\n[Open Settings](command:deplens.openSettings) · [Get Started](command:deplens.openWalkthrough) · [Documentation](https://github.com/fabenejr/deplens-vscode#readme)",
         "when": "deplens.state != running && deplens.state != starting"
       },
       {
         "view": "deplens.problems",
-        "contents": "deplens is not running.\n[Start deplens](command:deplens.start)\nIt needs a folder with a lockfile.",
+        "contents": "deplens shows version drift, peer dependency issues, deprecated packages and undeclared imports for npm, pnpm, uv and Cargo projects. It needs a folder with a lockfile at its root.\n[$(play) Start deplens](command:deplens.start)\n[Open Settings](command:deplens.openSettings) · [Get Started](command:deplens.openWalkthrough) · [Documentation](https://github.com/fabenejr/deplens-vscode#readme)",
         "when": "deplens.state != running && deplens.state != starting"
+      },
+      {
+        "view": "deplens.dependencies",
+        "contents": "Starting deplens…",
+        "when": "deplens.state == starting"
       }
     ],
     "menus": {
       "commandPalette": [
         {
+          "command": "deplens.start",
+          "when": "deplens.state != running && deplens.state != starting"
+        },
+        {
+          "command": "deplens.stop",
+          "when": "deplens.state == running || deplens.state == starting"
+        },
+        {
+          "command": "deplens.restart",
+          "when": "deplens.state == running || deplens.state == starting"
+        },
+        {
+          "command": "deplens.refresh",
+          "when": "deplens.state == running"
+        },
+        {
           "command": "deplens.planChange",
-          "when": "!deplens.noPlan"
+          "when": "deplens.state == running && !deplens.noPlan"
         },
         {
           "command": "deplens.openPackage",
@@ -221,14 +322,24 @@
       ],
       "view/title": [
         {
+          "command": "deplens.start",
+          "when": "view =~ /^deplens\\.(problems|dependencies)$/ && deplens.state != running && deplens.state != starting",
+          "group": "navigation@1"
+        },
+        {
+          "command": "deplens.openDashboard",
+          "when": "view =~ /^deplens\\.(problems|dependencies)$/ && deplens.state == running",
+          "group": "navigation@3"
+        },
+        {
           "command": "deplens.refresh",
           "when": "view =~ /^deplens\\.(problems|dependencies)$/ && deplens.state == running",
-          "group": "navigation"
+          "group": "navigation@1"
         },
         {
           "command": "deplens.planChange",
           "when": "(view =~ /^deplens\\.(problems|dependencies)$/ && deplens.state == running) && !deplens.noPlan",
-          "group": "navigation"
+          "group": "navigation@2"
         },
         {
           "command": "deplens.showPlanDiff",
@@ -249,6 +360,36 @@
           "command": "deplens.discardPlan",
           "when": "view == deplens.plan",
           "group": "navigation@4"
+        },
+        {
+          "command": "deplens.showMenu",
+          "when": "view =~ /^deplens\\.(problems|dependencies)$/",
+          "group": "1_actions@1"
+        },
+        {
+          "command": "deplens.restart",
+          "when": "view =~ /^deplens\\.(problems|dependencies)$/ && (deplens.state == running || deplens.state == starting)",
+          "group": "2_server@1"
+        },
+        {
+          "command": "deplens.stop",
+          "when": "view =~ /^deplens\\.(problems|dependencies)$/ && (deplens.state == running || deplens.state == starting)",
+          "group": "2_server@2"
+        },
+        {
+          "command": "deplens.showOutput",
+          "when": "view =~ /^deplens\\.(problems|dependencies)$/",
+          "group": "2_server@3"
+        },
+        {
+          "command": "deplens.openSettings",
+          "when": "view =~ /^deplens\\.(problems|dependencies)$/",
+          "group": "3_help@1"
+        },
+        {
+          "command": "deplens.openWalkthrough",
+          "when": "view =~ /^deplens\\.(problems|dependencies)$/",
+          "group": "3_help@2"
         }
       ],
       "view/item/context": [
@@ -271,21 +412,81 @@
         }
       ]
     },
+    "walkthroughs": [
+      {
+        "id": "deplens.gettingStarted",
+        "title": "Get started with deplens",
+        "description": "See what your dependencies really are and change them safely.",
+        "steps": [
+          {
+            "id": "open",
+            "title": "Open a project with a lockfile",
+            "description": "deplens starts on its own in a trusted folder with a pnpm, npm, uv or Cargo lockfile at its root.\n[Open Folder](command:workbench.action.files.openFolder)\n[Start deplens](command:deplens.start)",
+            "media": {
+              "markdown": "media/walkthrough/open.md"
+            },
+            "completionEvents": [
+              "onCommand:deplens.start",
+              "onContext:deplens.state == running"
+            ]
+          },
+          {
+            "id": "views",
+            "title": "Explore the deplens views",
+            "description": "The deplens icon in the Activity Bar lists every dependency per workspace and every problem by kind. The status bar shows the warning count; click it for all actions.\n[Show deplens](command:deplens.dependencies.focus)\n[Open Dashboard](command:deplens.openDashboard)",
+            "media": {
+              "image": "media/screenshots/overview.png",
+              "altText": "The deplens views with dependencies and problems"
+            },
+            "completionEvents": [
+              "onView:deplens.dependencies",
+              "onView:deplens.problems"
+            ]
+          },
+          {
+            "id": "annotations",
+            "title": "Read package.json at a glance",
+            "description": "In package.json each dependency shows its installed version and problems at the end of the line; hover it for the details, and the CodeLens above the dependencies sums them up.\n[Annotation Settings](command:workbench.action.openSettings?%5B%22deplens.inlineAnnotations%22%5D)",
+            "media": {
+              "image": "media/screenshots/hover.png",
+              "altText": "A hover over a dependency in package.json"
+            },
+            "completionEvents": [
+              "onStepSelected"
+            ]
+          },
+          {
+            "id": "plan",
+            "title": "Plan and apply a change safely",
+            "description": "Simulate an update, a removal or aligning versions, read the diff, then commit it on a new branch only if you want to.\n[Plan a Change](command:deplens.planChange)",
+            "media": {
+              "markdown": "media/walkthrough/plan.md"
+            },
+            "when": "!deplens.noPlan",
+            "completionEvents": [
+              "onCommand:deplens.planChange"
+            ]
+          },
+          {
+            "id": "mcp",
+            "title": "Connect your AI assistant",
+            "description": "deplens offers an MCP server for this folder, so agent mode in the chat can ask about your dependencies.\n[Open Chat](command:workbench.action.chat.open)",
+            "media": {
+              "markdown": "media/walkthrough/mcp.md"
+            },
+            "completionEvents": [
+              "onCommand:workbench.action.chat.open"
+            ]
+          }
+        ]
+      }
+    ],
     "mcpServerDefinitionProviders": [
       {
         "id": "deplens.mcp",
         "label": "deplens"
       }
-    ],
-    "viewsContainers": {
-      "activitybar": [
-        {
-          "id": "deplens",
-          "title": "deplens",
-          "icon": "media/deplens.svg"
-        }
-      ]
-    }
+    ]
   },
   "scripts": {
     "typecheck": "tsc",
@@ -302,7 +503,9 @@
     "@types/vscode": "~1.101.0",
     "@vscode/vsce": "^4.1.1",
     "esbuild": "^0.28.2",
-    "jsonc-parser": "^3.3.1",
     "typescript": "^7.0.2"
+  },
+  "dependencies": {
+    "jsonc-parser": "^3.3.1"
   }
 }

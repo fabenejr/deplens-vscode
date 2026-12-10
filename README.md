@@ -1,32 +1,79 @@
-# deplens for VS Code
+# deplens — Dependency Insights for VS Code
 
-See, explain and change your project's dependencies without leaving the editor, powered by [deplens](https://github.com/fabenejr/deplens).
+**Find version drift, duplicates and broken peers across your monorepo, then fix them on a branch you can review, without leaving the editor.**
 
-> Early development. Not on the Marketplace or Open VSX yet: see [Install](#install).
+[![Visual Studio Marketplace version](https://img.shields.io/visual-studio-marketplace/v/fabenejr.deplens?label=Marketplace)](https://marketplace.visualstudio.com/items?itemName=fabenejr.deplens)
+[![Installs](https://img.shields.io/visual-studio-marketplace/i/fabenejr.deplens)](https://marketplace.visualstudio.com/items?itemName=fabenejr.deplens)
+[![Rating](https://img.shields.io/visual-studio-marketplace/r/fabenejr.deplens)](https://marketplace.visualstudio.com/items?itemName=fabenejr.deplens&ssr=false#review-details)
+[![Open VSX](https://img.shields.io/open-vsx/v/fabenejr/deplens?label=Open%20VSX)](https://open-vsx.org/extension/fabenejr/deplens)
+[![CI](https://github.com/fabenejr/deplens-vscode/actions/workflows/ci.yml/badge.svg)](https://github.com/fabenejr/deplens-vscode/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/fabenejr/deplens-vscode/blob/main/LICENSE)
 
-![The deplens view next to a package.json annotated with installed versions and problems](media/screenshots/overview.png)
+deplens for VS Code brings the [deplens](https://github.com/fabenejr/deplens) engine into your editor: every dependency in `package.json` shows its installed version and problems, every import tells you what it resolves to, and every fix is planned in a sandbox and committed on its own Git branch. Version 0.1.0 is a preview.
 
-## What you get
+![The deplens view next to a package.json annotated with installed versions and problems](https://raw.githubusercontent.com/fabenejr/deplens-vscode/main/media/screenshots/overview.png)
 
-**Where the code is**
+## Why deplens
 
-- Each dependency line in `package.json` ends with the installed version and its problems, with a summary above each section.
-- Hovering a dependency, in `package.json` or on an import, shows why it is installed and offers to change it.
-- An import line says which version it resolves to.
+- **Catch drift before it breaks a build.** See when workspaces of the same monorepo pin different versions of a package, when a package is installed at several versions, when a peer dependency is not satisfied, when a package is deprecated, and when code imports something it never declared.
+- **Answers where the code is.** Installed versions and problems sit at the end of each dependency line, and a hover explains why a package is installed, in `package.json` and on the import itself.
+- **Safe changes, reviewed as a diff.** Updates, alignments, replacements and removals are simulated in a temporary copy first. Nothing is written until you confirm, and then the change lands as a commit on a new branch, with your Git hooks.
+- **Your code goes to AI only when you say so.** Explain Upgrade shows exactly what an AI provider would receive and sends nothing until you choose **Send**. The extension sends no telemetry.
+- **Local by design.** deplens runs on your machine, listens on loopback only and requires a per-session token.
 
-![Hover on a dependency, with its problems, why it is installed and the actions](media/screenshots/hover.png)
+## Quick start
 
-**In the Activity Bar**
+1. **Install** from the [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=fabenejr.deplens), from [Open VSX](https://open-vsx.org/extension/fabenejr/deplens), or from a terminal:
+
+   ```sh
+   code --install-extension fabenejr.deplens
+   ```
+
+2. **Open a folder** with `pnpm-lock.yaml`, `package-lock.json`, `uv.lock` or `Cargo.lock` at its root, and trust the workspace.
+3. **Look at the status bar.** deplens starts by itself and the status bar item shows its state and the number of warnings. Click it for every action, or run **deplens: Get Started** for a short walkthrough.
+
+The platform packages ship the `deplens` executable, so there is nothing else to install. VS Code 1.101 or newer is required.
+
+## Features
+
+### In package.json and your source files
+
+- Each dependency line ends with the installed version and its problems, with a CodeLens summary and actions above each section.
+- Hovering a dependency, in `package.json` or on an import, shows its problems, why it is installed, and actions to change it.
+- The import on the current line says which version it resolves to.
+- Problems also appear as diagnostics in `package.json` and on the import lines, so they show in the Problems panel.
+
+![Hover on a dependency, with its problems, why it is installed and the actions](https://raw.githubusercontent.com/fabenejr/deplens-vscode/main/media/screenshots/hover.png)
+
+### In the Activity Bar
 
 - **Dependencies:** every direct dependency by workspace, with the files that import it.
-- **Problems:** version drift, peer dependency issues, deprecated packages, undeclared imports and packages installed at several versions. They also show as diagnostics in `package.json` and on the import lines.
+- **Problems:** version drift, peer dependency issues, deprecated packages, undeclared imports and packages installed at several versions.
+- **Planned change:** the files, the versions that move, the problems introduced and fixed, and the code that imports what changes.
 
-**Acting on it**
+The view title has **Open Dashboard** or **Start** at hand, with **Restart**, **Stop**, **Output** and **Settings** in its overflow menu.
 
-- Plan a change, read it as a diff, and commit it on a new branch.
-- Explain an upgrade from its changelogs and type declarations, with an AI summary only if you ask for one.
-- Open the dashboard in the browser, for the whole project or one package.
-- Let the editor's AI assistant query your dependencies through `deplens mcp`.
+### Status bar and quick actions
+
+The status bar item shows whether deplens is running and how many warnings it found. Clicking it, or pressing `Ctrl+Alt+Shift+D` (`Cmd+Alt+Shift+D` on macOS), opens **deplens: Show Actions…**: start, restart or stop, open the dashboard, refresh, plan a change and act on the current plan, explain an upgrade, show the output, open the settings, or get started.
+
+### Plan, review and apply a change
+
+**deplens: Plan a Change…**, also offered on each problem and dependency, asks what to do (update, align, replace, remove, or move to the pnpm catalog) and simulates it in a temporary copy with your package manager. The manifests open in the diff editor. The lockfile is generated, so it has no diff.
+
+When you choose **Apply** and confirm, deplens creates a branch, switches to it and commits there, running your Git hooks. It needs a Git repository with no uncommitted changes to tracked files, and it does not install packages: it gives you the command to run.
+
+### Explain an upgrade
+
+**deplens: Explain Upgrade…** gathers changelog entries and type declaration changes between two versions from the registry and GitHub. An AI summary is optional: you see the exact payload first, and it is sent only if you choose **Send**. The AI provider and its key are configured in deplens (dashboard or `deplens auth`), never in the extension.
+
+### Dashboard
+
+**deplens: Open Dashboard** opens the deplens web UI in your browser, for the whole project or for one package.
+
+### For AI assistants (MCP)
+
+The extension registers `deplens mcp` as an MCP server for each folder with a lockfile; start it from **MCP: List Servers**. Its tools only read. What they return (package names, versions, paths of the files that import them, changelogs) goes to your assistant's provider.
 
 ## Supported projects
 
@@ -34,90 +81,81 @@ deplens reads the lockfile at the root of the folder.
 
 | | pnpm, npm | uv, Cargo |
 |---|---|---|
-| Version drift and several versions | yes | yes |
-| Peer issues, deprecated packages, undeclared imports | yes | no |
-| Dependencies view | with the files that import each | versions only |
-| Annotations, hovers and diagnostics in the editor | yes | no |
-| Plan, apply and explain a change | yes | no |
-| Dashboard and MCP server | yes | yes |
+| Version drift and packages at several versions | Yes | Yes |
+| Peer issues, deprecated packages, undeclared imports | Yes | No |
+| Dependencies view | With the files that import each | Versions only |
+| Annotations, hovers and diagnostics in the editor | Yes | No |
+| Plan, apply and explain a change | Yes | No |
+| Dashboard and MCP server | Yes | Yes |
 
 Moving a version to the catalog is offered for pnpm only.
-
-## Install
-
-You need VS Code 1.101 or newer.
-
-Each platform package (`linux-x64`, `linux-arm64`, `darwin-x64`, `darwin-arm64`, `win32-x64`) ships the `deplens` executable inside. Until the extension is published, run the [package workflow](https://github.com/fabenejr/deplens-vscode/actions/workflows/package.yml) in your fork, or [build one yourself](#packaging), and install it:
-
-```sh
-code --install-extension deplens-win32-x64.vsix
-```
-
-A package without the executable uses the one in `deplens.path`, or on `PATH`. It must be version 0.2.0 or newer.
-
-## Getting started
-
-1. Open a folder with `pnpm-lock.yaml`, `package-lock.json`, `uv.lock` or `Cargo.lock` and trust the workspace.
-2. deplens starts by itself; the status bar item shows whether it is running, and opens the dashboard when clicked.
-3. Open the **deplens** icon in the Activity Bar, or any `package.json`.
-
-A changed lockfile is read again by itself. Source files are scanned at startup, so run **deplens: Restart Server** after changing imports.
-
-## Changing a dependency
-
-**deplens: Plan a Change…**, also on each problem and dependency, asks what to do (update, align, replace, remove or move to the catalog) and simulates it in a temporary copy. The manifests open in the diff editor, and the **Planned change** view lists the files, the versions that move, the problems introduced and fixed, and the code that imports what changes. The lockfile is generated, so it has no diff.
-
-Planning runs your package manager, which needs to be installed and to reach the registry.
-
-Nothing is written until you choose **Apply** and confirm. deplens then creates a branch, switches to it and commits there, running your Git hooks. It needs a Git repository with no uncommitted changes to tracked files. It does not install packages: run the command it gives you.
-
-**Explain Upgrade…** gathers changelog entries and declaration changes from the registry and GitHub, and shows exactly what an AI provider would receive. It is sent only if you choose **Send**. The provider and its key are set up in deplens (dashboard or `deplens auth`), not in the extension.
-
-## AI assistant
-
-The extension registers `deplens mcp` as an MCP server for each folder with a lockfile; start it from **MCP: List Servers**. Its tools only read, and what they return (package names, versions, paths of files that import them, changelogs) goes to the assistant's provider.
 
 ## Commands
 
 | Command | What it does |
 |---|---|
+| deplens: Show Actions… (`Ctrl+Alt+Shift+D` / `Cmd+Alt+Shift+D`) | Opens a menu with every action, also from the status bar |
+| deplens: Get Started | Opens the "Get started with deplens" walkthrough |
 | deplens: Open Dashboard | Starts the server if needed and opens the web UI |
 | deplens: Start Server / Stop Server / Restart Server | Controls the server |
 | deplens: Refresh Problems | Reads the lockfile findings again |
 | deplens: Plan a Change… | Simulates a dependency change and shows the diff |
 | deplens: Show Planned Diff / Discard Plan | Opens the diff again, or forgets the plan |
-| deplens: Explain Upgrade… | Shows what changes between the two versions |
 | deplens: Apply Planned Change… | Commits the plan on a new branch, after you confirm |
+| deplens: Explain Upgrade… | Shows what changes between the two versions |
 | deplens: Show Output | Shows what deplens printed |
+| deplens: Open Settings | Opens the deplens settings |
 
 ## Settings
 
 | Setting | Default | What it does |
 |---|---|---|
-| `deplens.path` | empty | Absolute path to a `deplens` executable |
+| `deplens.path` | empty | Absolute path to a `deplens` executable. Machine scope: a workspace cannot set it |
 | `deplens.autoStart` | `true` | Start when a trusted workspace with a lockfile is opened |
 | `deplens.inlineAnnotations` | `true` | Version and problems at the end of dependency lines |
 | `deplens.codeLens` | `true` | Summary and actions above the dependencies |
 | `deplens.currentLine` | `true` | Version of the import on the current line |
 
-A window with several folders does not start by itself: run a command and choose the folder.
+When `deplens.path` is empty, the executable shipped with the extension is used, then the one on `PATH`. It must be deplens 0.2.0 or newer.
 
-## Troubleshooting
+## Enterprise and security
 
-Run **deplens: Show Output** first.
+- **Workspace Trust required.** The extension is disabled in untrusted workspaces, because deplens can run the project's package manager.
+- **Pinned executable.** `deplens.path` is machine-scoped, so a repository cannot change which binary runs.
+- **Loopback only, per-session token.** The extension accepts only a `127.0.0.1` address from deplens and authenticates every request with a random per-session token, which it never writes to its output and never follows across redirects.
+- **No telemetry.** The extension collects nothing. AI keys stay in deplens.
+- **AI is opt-in.** Explain Upgrade previews the exact payload; nothing goes to an AI provider until you choose **Send**.
+- **Remote development.** deplens runs as a workspace extension, next to your code, in Remote - SSH, WSL, Dev Containers and Codespaces. The dashboard opens through VS Code's port forwarding (`asExternalUri`).
+- **Verified binary.** The bundled `deplens` executable is checked against the release checksums and its build provenance is verified with `gh attestation verify` when the extension is packaged.
+- **Changes on a branch.** Applying a plan never touches your current branch: it commits on a new one, with your hooks, after you confirm.
 
-- **"deplens was not found"**: set `deplens.path`, or put `deplens` on `PATH`.
-- **"This deplens is too old"**: the one on `PATH` is older than 0.2.0.
-- **Nothing starts**: check that the workspace is trusted and the lockfile is at the root of the folder.
+See [SECURITY.md](https://github.com/fabenejr/deplens-vscode/blob/main/SECURITY.md) to report a vulnerability.
 
-## Security
+## FAQ and troubleshooting
 
-- The extension is disabled in untrusted workspaces, because deplens can run the project's package manager.
-- `deplens.path` is a user setting; a workspace cannot change which executable runs.
-- deplens listens on loopback only and requires a per-session token, which the extension never writes to its output.
-- No telemetry. AI keys stay in deplens.
+Run **deplens: Show Output** first; it shows what deplens printed.
 
-## Development
+**"deplens was not found".** You are using a package without the executable. Set `deplens.path`, or put `deplens` on `PATH`.
+
+**"This deplens is too old".** The executable found is older than 0.2.0. Update it, or clear `deplens.path` to use the bundled one.
+
+**Nothing starts.** Check that the workspace is trusted and that the lockfile is at the root of the folder. A window with several folders does not start by itself: run a command and choose the folder.
+
+**An import I just added is not recognized.** Source files are scanned at startup. A changed lockfile is read again by itself, but run **deplens: Restart Server** after changing imports.
+
+**Planning fails.** Planning runs your package manager, which must be installed and able to reach the registry.
+
+**Does my code leave my machine?** Not unless you ask. The analysis runs locally. Explain Upgrade fetches public changelogs from the registry and GitHub, and sends a summary request to an AI provider only after you preview it and choose **Send**. The MCP server answers your own AI assistant, which runs only when you start it.
+
+## Roadmap
+
+deplens is in preview. Upcoming work focuses on deeper support for more ecosystems and smoother day-to-day upgrades. Ideas and requests are welcome in [the issue tracker](https://github.com/fabenejr/deplens-vscode/issues).
+
+## Contributing
+
+Bug reports, ideas and pull requests are welcome. Read [CONTRIBUTING.md](https://github.com/fabenejr/deplens-vscode/blob/main/CONTRIBUTING.md) to get started, and see [SUPPORT.md](https://github.com/fabenejr/deplens-vscode/blob/main/SUPPORT.md) for where to ask questions. This project follows a [Code of Conduct](https://github.com/fabenejr/deplens-vscode/blob/main/CODE_OF_CONDUCT.md).
+
+## Building from source
 
 ```sh
 npm ci
@@ -126,19 +164,18 @@ npm test
 npm run build
 ```
 
-Press F5 in VS Code to try the extension in a new window. It needs a `deplens` 0.2.0 or newer, as above.
+Press F5 in VS Code to try the extension in a new window. Without a bundled binary it needs `deplens` 0.2.0 or newer in `deplens.path` or on `PATH`.
 
 To also test against a real deplens, set `DEPLENS_BIN` to the executable and `DEPLENS_FIXTURE` to `internal/lockfile/pnpm/testdata/workspace` of a deplens checkout, then run `npm test`. Those tests need npm, Git and network access.
 
-### Packaging
-
-This downloads the deplens release named in `package.json` and verifies it with the GitHub CLI:
+To build a platform package, download the deplens release named in `package.json` (verified with the GitHub CLI) and package it for one target (`linux-x64`, `linux-arm64`, `darwin-x64`, `darwin-arm64` or `win32-x64`):
 
 ```sh
 npm run fetch-binary -- win32-x64
 npm run package -- --target win32-x64
+code --install-extension deplens-win32-x64-0.1.0.vsix
 ```
 
 ## License
 
-[MIT](LICENSE)
+[MIT](https://github.com/fabenejr/deplens-vscode/blob/main/LICENSE)

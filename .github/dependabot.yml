@@ -4,6 +4,10 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    groups:
+      # One pull request for everything that should not break the build.
+      npm-minor-patch:
+        update-types: [minor, patch]
     ignore:
       # Must not exceed engines.vscode in package.json.
       - dependency-name: "@types/vscode"
@@ -14,3 +18,6 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    groups:
+      actions-minor-patch:
+        update-types: [minor, patch]
