@@ -69,7 +69,7 @@ When you choose **Apply** and confirm, deplens creates a branch, switches to it 
 
 ### Dashboard
 
-**deplens: Open Dashboard** opens the deplens web UI in your browser, for the whole project or for one package.
+**deplens: Open Dashboard** opens the deplens web UI in an editor tab next to your code, for the whole project or for one package. **deplens: Open Dashboard in Browser**, also a button on that tab, opens the same dashboard in your web browser. Set `deplens.dashboard.openIn` to `browser` to always use the browser. The editor tab needs deplens 0.3.0 or newer and the desktop app; with an older one, or in VS Code in a browser (such as Codespaces on the web), the dashboard opens in the browser.
 
 ### For AI assistants (MCP)
 
@@ -96,7 +96,8 @@ Moving a version to the catalog is offered for pnpm only.
 |---|---|
 | deplens: Show Actions… (`Ctrl+Alt+Shift+D` / `Cmd+Alt+Shift+D`) | Opens a menu with every action, also from the status bar |
 | deplens: Get Started | Opens the "Get started with deplens" walkthrough |
-| deplens: Open Dashboard | Starts the server if needed and opens the web UI |
+| deplens: Open Dashboard | Starts the server if needed and opens the web UI in an editor tab |
+| deplens: Open Dashboard in Browser | Opens the same web UI in your browser |
 | deplens: Start Server / Stop Server / Restart Server | Controls the server |
 | deplens: Refresh Problems | Reads the lockfile findings again |
 | deplens: Plan a Change… | Simulates a dependency change and shows the diff |
@@ -115,6 +116,7 @@ Moving a version to the catalog is offered for pnpm only.
 | `deplens.inlineAnnotations` | `true` | Version and problems at the end of dependency lines |
 | `deplens.codeLens` | `true` | Summary and actions above the dependencies |
 | `deplens.currentLine` | `true` | Version of the import on the current line |
+| `deplens.dashboard.openIn` | `editor` | Where Open Dashboard shows the dashboard: `editor` or `browser` |
 
 When `deplens.path` is empty, the executable shipped with the extension is used, then the one on `PATH`. It must be deplens 0.2.0 or newer.
 
@@ -125,7 +127,7 @@ When `deplens.path` is empty, the executable shipped with the extension is used,
 - **Loopback only, per-session token.** The extension accepts only a `127.0.0.1` address from deplens and authenticates every request with a random per-session token, which it never writes to its output and never follows across redirects.
 - **No telemetry.** The extension collects nothing. AI keys stay in deplens.
 - **AI is opt-in.** Explain Upgrade previews the exact payload; nothing goes to an AI provider until you choose **Send**.
-- **Remote development.** deplens runs as a workspace extension, next to your code, in Remote - SSH, WSL, Dev Containers and Codespaces. The dashboard opens through VS Code's port forwarding (`asExternalUri`).
+- **Remote development.** deplens runs as a workspace extension, next to your code, in Remote - SSH, WSL, Dev Containers and Codespaces. The dashboard, in its editor tab (desktop app only) or in the browser, is reached through VS Code's port forwarding (`asExternalUri`).
 - **Verified binary.** The bundled `deplens` executable is checked against the release checksums and its build provenance is verified with `gh attestation verify` when the extension is packaged.
 - **Changes on a branch.** Applying a plan never touches your current branch: it commits on a new one, with your hooks, after you confirm.
 

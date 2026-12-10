@@ -5,16 +5,17 @@ import { findBinary } from './binary.ts'
 import { Changes } from './change.ts'
 import { installedPackages, packageDetail, snapshot } from './client.ts'
 import { workspaces } from './deps.ts'
+import { DashboardPanel, externalUrl, openUrl } from './dashboard.ts'
 import { DependencyTree } from './depstree.ts'
 import { hasLockfile, LOCKFILES, registerMcp } from './mcp.ts'
 import { menuItems, statusText, statusTooltip, TOOLTIP_COMMANDS, type Count, type ServerState } from './menu.ts'
 import { groupProblems, type Problem } from './problems.ts'
-import { startServer, type RunningServer, type Session } from './server.ts'
+import { startCompatible, type CompatibleServer, type Session } from './server.ts'
 import { diagnostics, openLocation, ProblemTree } from './views.ts'
 
 interface Active {
   folder: vscode.WorkspaceFolder
-  server: RunningServer
+  server: CompatibleServer
   watcher: vscode.FileSystemWatcher
 }
 
@@ -24,6 +25,7 @@ let status: vscode.StatusBarItem
 let problems: vscode.DiagnosticCollection
 let view: vscode.TreeView<unknown>
 let changes: Changes
+let dashboard: DashboardPanel
 let state: ServerState = 'stopped'
 let noPlan = false
 // The problems last shown, per group, for the status bar.
@@ -42,6 +44,11 @@ export function activate(context: vscode.ExtensionContext) {
   status.name = 'deplens'
   problems = vscode.languages.createDiagnosticCollection('deplens')
   view = vscode.window.createTreeView('deplens.problems', { treeDataProvider: tree })
+  dashboard = new DashboardPanel(context.extensionUri, () => {
+    void start(context)
+      .then((session) => session && openDashboard(session))
+      .catch(report)
+  })
   changes = new Changes(async () => {
     const session = await start(context)
     return session && active ? { session, root: active.folder.uri } : undefined
@@ -81,6 +88,10 @@ export function activate(context: vscode.ExtensionContext) {
     command('deplens.openDashboard', async () => {
       const session = await start(context)
       if (session) await openDashboard(session)
+    }),
+    command('deplens.openDashboardInBrowser', async () => {
+      const session = await start(context)
+      if (session) await openDashboard(session, undefined, 'browser')
     }),
     command('deplens.openPackage', async (problem: Problem) => {
       const session = await start(context)
@@ -127,9 +138,13 @@ async function start(context: vscode.ExtensionContext, folder?: vscode.Workspace
   const binary = binaryPath(context)
   output.appendLine(`Starting ${binary} for ${folder.uri.fsPath}`)
 
-  const server = startServer({
+  // `ready` also covers the retry for an older deplens, so every caller can await it.
+  const server = startCompatible({
     command: binary,
     args: ['ui', '-no-open', '-json', '-dir', folder.uri.fsPath],
+    // -embed lets the editor show the dashboard in a panel.
+    optional: [['-embed']],
+    onDropped: (flag) => output.appendLine(`This deplens does not know ${flag}. The dashboard opens in the browser.`),
     cwd: folder.uri.fsPath,
     log: (line) => output.appendLine(line),
     onExit: (code) => {
@@ -150,6 +165,8 @@ async function start(context: vscode.ExtensionContext, folder?: vscode.Workspace
     if (active === current) {
       setStatus('running')
       void refresh().catch(report)
+      if (server.has('-embed')) void dashboard.update(session)
+      else dashboard.close()
     }
     return session
   } catch (error) {
@@ -185,6 +202,7 @@ function reset(): void {
   clearTimeout(pending)
   problems.clear()
   tree.show(undefined, [])
+  void dashboard.update(undefined)
   changes.clear()
   setNoPlan(false)
   counts = []
@@ -267,14 +285,19 @@ async function pickFolder(): Promise<vscode.WorkspaceFolder | undefined> {
   return vscode.window.showWorkspaceFolderPick({ placeHolder: 'Folder for deplens to analyze' })
 }
 
-async function openDashboard({ origin, token }: Session, packageName?: string): Promise<void> {
+/**
+ * Opens the dashboard in an editor tab, or in the browser when asked or when it
+ * cannot be framed: an older deplens, or VS Code running in a browser, which
+ * deplens does not allow as a parent of its page.
+ */
+async function openDashboard(session: Session, packageName?: string, where?: 'browser'): Promise<void> {
+  const inEditor =
+    where !== 'browser' &&
+    vscode.env.uiKind === vscode.UIKind.Desktop &&
+    vscode.workspace.getConfiguration('deplens').get<string>('dashboard.openIn', 'editor') === 'editor'
+  if (inEditor && active?.server.has('-embed')) return dashboard.show(session, packageName)
   // Forwards the port when the extension runs on a remote machine.
-  const external = await vscode.env.asExternalUri(vscode.Uri.parse(origin))
-  const query = packageName ? `?${new URLSearchParams({ package: packageName }).toString()}` : ''
-  const url = `${external.toString(true).replace(/\/$/, '')}/${query}#token=${token}`
-  // A Uri would percent-encode the "=" and the web UI would not find the token.
-  // openExternal passes a string through unchanged.
-  await vscode.env.openExternal(url as unknown as vscode.Uri)
+  await openUrl(await externalUrl(session, packageName))
 }
 
 function setStatus(next: ServerState): void {
