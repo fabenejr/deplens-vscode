@@ -28,7 +28,8 @@ export function menuItems(state: MenuState): MenuItem[] {
 
   if (state.server === 'stopped') add('deplens.start', 'play', 'Start deplens', 'Analyze the dependencies of this folder')
   if (state.server !== 'stopped') {
-    add('deplens.openDashboard', 'globe', 'Open Dashboard', 'Graph, versions and problems in the browser')
+    add('deplens.openDashboard', 'globe', 'Open Dashboard', 'Graph, versions and problems in an editor tab')
+    add('deplens.openDashboardInBrowser', 'link-external', 'Open Dashboard in Browser', 'The same dashboard in your web browser')
   }
   if (running) add('deplens.refresh', 'refresh', 'Refresh Problems', 'Read the lockfile and the problems again')
   if (running && !state.noPlan) {
@@ -45,6 +46,7 @@ export function menuItems(state: MenuState): MenuItem[] {
     add('deplens.stop', 'debug-stop', 'Stop deplens', 'Stop the server for this window')
   }
   add('deplens.showOutput', 'output', 'Show Output', 'The server log')
+  add('deplens.ai.configure', 'sparkle', 'Configure AI Provider…', 'The provider, model and key used to explain upgrades')
   add('deplens.openSettings', 'gear', 'Open Settings', 'Configure deplens')
   add('deplens.openWalkthrough', 'book', 'Get Started', 'A short tour of what deplens does')
   return items

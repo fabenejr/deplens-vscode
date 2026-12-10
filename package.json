@@ -94,6 +94,12 @@
         "icon": "$(globe)"
       },
       {
+        "command": "deplens.openDashboardInBrowser",
+        "title": "Open Dashboard in Browser",
+        "category": "deplens",
+        "icon": "$(link-external)"
+      },
+      {
         "command": "deplens.start",
         "title": "Start Server",
         "category": "deplens",
@@ -186,6 +192,24 @@
         "title": "Get Started",
         "category": "deplens",
         "icon": "$(book)"
+      },
+      {
+        "command": "deplens.ai.configure",
+        "title": "Configure AI Provider…",
+        "category": "deplens",
+        "icon": "$(sparkle)"
+      },
+      {
+        "command": "deplens.ai.setKey",
+        "title": "Set AI API Key…",
+        "category": "deplens",
+        "icon": "$(key)"
+      },
+      {
+        "command": "deplens.ai.clearKey",
+        "title": "Remove AI API Key…",
+        "category": "deplens",
+        "icon": "$(trash)"
       }
     ],
     "keybindings": [
@@ -224,6 +248,72 @@
           "default": true,
           "description": "Say what the import on the current line resolves to."
         },
+        "deplens.dashboard.openIn": {
+          "type": "string",
+          "enum": [
+            "editor",
+            "browser"
+          ],
+          "enumDescriptions": [
+            "In an editor tab, next to your code. Needs deplens 0.3.0 or newer and the desktop app; otherwise the browser opens.",
+            "In your web browser."
+          ],
+          "default": "editor",
+          "description": "Where Open Dashboard shows the dashboard."
+        },
+        "deplens.ai.provider": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "order": 20,
+          "enum": [
+            "",
+            "anthropic",
+            "openai",
+            "gemini",
+            "openrouter",
+            "ollama",
+            "compatible",
+            "chatgpt"
+          ],
+          "enumItemLabels": [
+            "Use what deplens saved",
+            "Anthropic Claude",
+            "OpenAI",
+            "Google Gemini",
+            "OpenRouter",
+            "Ollama",
+            "OpenAI-compatible server",
+            "ChatGPT plan"
+          ],
+          "enumDescriptions": [
+            "The provider set in the deplens dashboard or with deplens auth.",
+            "Takes an API key.",
+            "Takes an API key.",
+            "Takes an API key.",
+            "Takes an API key.",
+            "Local models on this machine, no key.",
+            "Any server that speaks the OpenAI API; set deplens.ai.baseUrl.",
+            "Sign in from AI settings in the deplens dashboard."
+          ],
+          "markdownDescription": "AI provider that summarizes upgrades in **Explain Upgrade**. Run **deplens: Configure AI Provider…** to choose it and set its key, which is kept in the editor's secret storage, not in settings. Nothing is sent until you choose **Send**. Cannot be set by a workspace."
+        },
+        "deplens.ai.model": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "order": 21,
+          "markdownDescription": "Model of `#deplens.ai.provider#`. Empty: the provider's default model. Cannot be set by a workspace."
+        },
+        "deplens.ai.baseUrl": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "order": 22,
+          "format": "uri",
+          "markdownDescription": "Server of the `ollama` or `compatible` provider, such as `https://llm.example.com/v1`. Needed by `compatible`, whose key is only sent to the server it was saved for; use https unless the server is on this machine. Cannot be set by a workspace, so a repository cannot send your key elsewhere."
+
+        },
         "deplens.vulnerabilities.source": {
           "type": "string",
           "enum": [
@@ -238,7 +328,7 @@
           ],
           "default": "osv",
           "scope": "machine",
-          "markdownDescription": "Where known vulnerabilities of installed packages come from. Changing it restarts deplens. Cannot be set by a workspace, so a repository cannot send your dependency list somewhere else."
+          "markdownDescription": "Where known vulnerabilities of installed packages come from, for the editor and the MCP server. Changing it restarts deplens. A deplens without the vulnerability check ignores it. Cannot be set by a workspace, so a repository cannot send your dependency list somewhere else."
         }
       }
     },
@@ -406,6 +496,16 @@
           "command": "deplens.openWalkthrough",
           "when": "view =~ /^deplens\\.(problems|dependencies)$/",
           "group": "3_help@2"
+        },
+        {
+          "command": "deplens.openDashboardInBrowser",
+          "when": "view =~ /^deplens\\.(problems|dependencies)$/ && deplens.state == running",
+          "group": "1_actions@2"
+        },
+        {
+          "command": "deplens.ai.configure",
+          "when": "view =~ /^deplens\\.(problems|dependencies)$/",
+          "group": "3_help@0"
         }
       ],
       "view/item/context": [
@@ -424,6 +524,11 @@
         {
           "command": "deplens.sendToAI",
           "when": "resourceScheme == deplens-evidence",
+          "group": "navigation"
+        },
+        {
+          "command": "deplens.openDashboardInBrowser",
+          "when": "activeWebviewPanelId == deplens.dashboard",
           "group": "navigation"
         }
       ]

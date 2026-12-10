@@ -18,13 +18,14 @@ First public preview, published as `fabenejr.deplens` with the display name "dep
 
 ### Added
 
-- Start, stop and restart deplens for a workspace folder, and open its dashboard.
+- Start, stop and restart deplens for a workspace folder, and open its dashboard in an editor tab, or in the browser with **Open Dashboard in Browser** or `deplens.dashboard.openIn`. The editor tab needs deplens 0.3.0 or newer and the desktop app; with an older one, or in VS Code in a browser, the dashboard opens in the browser.
 - One package per platform (`linux-x64`, `linux-arm64`, `darwin-x64`, `darwin-arm64`, `win32-x64`), with the deplens binary inside, verified against its release checksums and build attestation when packaged.
 - Problem view, diagnostics in `package.json` and source files, and a hover that says why a dependency is installed.
 - A deplens icon in the Activity Bar, with the dependencies of each workspace.
 - Installed versions and problems inline in `package.json`, CodeLens above its sections, and the version of the import on the current line.
 - Plan a dependency change, read it in the diff editor and commit it on a new branch.
 - Explain an upgrade, showing what would be sent to the AI provider before anything is.
+- Choose the AI provider, model and server in the VS Code settings (`deplens.ai.*`) or with **deplens: Configure AI Provider…**. API keys are kept in the editor's secret storage and passed to deplens in its environment; **Set AI API Key…** and **Remove AI API Key…** manage them. The key of an OpenAI-compatible server is only sent to the address it was saved for.
 - `deplens mcp` registered as an MCP server in the editor. VS Code 1.101 or newer is needed.
 - A status bar item with the state of deplens and the number of warnings.
 - **deplens: Show Actions…**, a quick pick with every action, opened from the status bar or with `Ctrl+Alt+Shift+D` (`Cmd+Alt+Shift+D` on macOS).

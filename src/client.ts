@@ -31,6 +31,16 @@ export interface Snapshot {
 // Longer than the server takes to resolve a plan or to gather an explanation.
 const WRITE_TIMEOUT_MS = 290_000
 
+/** What deplens answered when it refused a request. */
+export class ApiError extends Error {
+  readonly status: number
+
+  constructor(message: string, status: number) {
+    super(message)
+    this.status = status
+  }
+}
+
 async function send<T>({ origin, token }: Session, path: string, init: RequestInit, headers?: Record<string, string>): Promise<T> {
   const response = await fetch(`${origin}/api/${path}`, {
     ...init,
@@ -39,7 +49,7 @@ async function send<T>({ origin, token }: Session, path: string, init: RequestIn
     redirect: 'error',
   })
   const body = (await response.json()) as T & { error?: string }
-  if (!response.ok) throw new Error(body.error ?? `deplens answered ${response.status}.`)
+  if (!response.ok) throw new ApiError(body.error ?? `deplens answered ${response.status}.`, response.status)
   return body
 }
 
@@ -66,10 +76,20 @@ export async function snapshot(session: Session): Promise<Snapshot> {
     get<PeerIssue[]>(session, 'peers'),
     get<DeprecatedItem[]>(session, 'deprecated'),
     get<UndeclaredItem[]>(session, 'undeclared'),
-    // deplens waits up to 20 s for a check that runs; an older one has no such endpoint.
-    get<VulnerabilityReport>(session, 'vulnerabilities').catch(() => undefined),
+    // deplens waits up to 20 s for a check that runs.
+    get<VulnerabilityReport>(session, 'vulnerabilities').catch(unchecked),
   ])
   return { overview, drift, duplicates, peers, deprecated, undeclared, vulnerabilities }
+}
+
+/**
+ * An older deplens has no vulnerability endpoint. Any other failure is
+ * reported, so that it does not read as "no vulnerabilities".
+ */
+function unchecked(error: unknown): VulnerabilityReport | undefined {
+  if (error instanceof ApiError && error.status === 404) return undefined
+  const message = (error instanceof Error ? error.message : String(error)).replace(/\.$/, '')
+  return { source: 'osv', status: 'error', error: message, checked: 0, unchecked: 0, items: [] }
 }
 
 export function packageDetail(session: Session, name: string): Promise<PackageDetail> {

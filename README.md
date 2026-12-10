@@ -72,11 +72,11 @@ When you choose **Apply** and confirm, deplens creates a branch, switches to it 
 
 ### Explain an upgrade
 
-**deplens: Explain Upgrade…** gathers changelog entries and type declaration changes between two versions from the registry and GitHub. An AI summary is optional: you see the exact payload first, and it is sent only if you choose **Send**. The AI provider and its key are configured in deplens (dashboard or `deplens auth`), never in the extension.
+**deplens: Explain Upgrade…** gathers changelog entries and type declaration changes between two versions from the registry and GitHub. An AI summary is optional: you see the exact payload first, and it is sent only if you choose **Send**. Choose the AI provider with **deplens: Configure AI Provider…**: Anthropic Claude, OpenAI, Google Gemini, OpenRouter, Ollama, any OpenAI-compatible server, or your ChatGPT plan. Its API key is kept in VS Code's secret storage (your system keychain) and given only to the deplens process, never written to settings or logs. Leave `deplens.ai.provider` empty to use the provider set up in the deplens dashboard or with `deplens auth`.
 
 ### Dashboard
 
-**deplens: Open Dashboard** opens the deplens web UI in your browser, for the whole project or for one package.
+**deplens: Open Dashboard** opens the deplens web UI in an editor tab next to your code, for the whole project or for one package. **deplens: Open Dashboard in Browser**, also a button on that tab, opens the same dashboard in your web browser. Set `deplens.dashboard.openIn` to `browser` to always use the browser. The editor tab needs deplens 0.3.0 or newer and the desktop app; with an older one, or in VS Code in a browser (such as Codespaces on the web), the dashboard opens in the browser.
 
 ### For AI assistants (MCP)
 
@@ -103,13 +103,16 @@ Moving a version to the catalog is offered for pnpm only.
 |---|---|
 | deplens: Show Actions… (`Ctrl+Alt+Shift+D` / `Cmd+Alt+Shift+D`) | Opens a menu with every action, also from the status bar |
 | deplens: Get Started | Opens the "Get started with deplens" walkthrough |
-| deplens: Open Dashboard | Starts the server if needed and opens the web UI |
+| deplens: Open Dashboard | Starts the server if needed and opens the web UI in an editor tab |
+| deplens: Open Dashboard in Browser | Opens the same web UI in your browser |
 | deplens: Start Server / Stop Server / Restart Server | Controls the server |
 | deplens: Refresh Problems | Reads the lockfile findings again |
 | deplens: Plan a Change… | Simulates a dependency change and shows the diff |
 | deplens: Show Planned Diff / Discard Plan | Opens the diff again, or forgets the plan |
 | deplens: Apply Planned Change… | Commits the plan on a new branch, after you confirm |
 | deplens: Explain Upgrade… | Shows what changes between the two versions |
+| deplens: Configure AI Provider… | Chooses the provider, model, server and API key for Explain Upgrade |
+| deplens: Set AI API Key… / Remove AI API Key… | Saves or forgets a provider's key in the editor's secret storage |
 | deplens: Show Output | Shows what deplens printed |
 | deplens: Open Settings | Opens the deplens settings |
 
@@ -122,6 +125,10 @@ Moving a version to the catalog is offered for pnpm only.
 | `deplens.inlineAnnotations` | `true` | Version and problems at the end of dependency lines |
 | `deplens.codeLens` | `true` | Summary and actions above the dependencies |
 | `deplens.currentLine` | `true` | Version of the import on the current line |
+| `deplens.dashboard.openIn` | `editor` | Where Open Dashboard shows the dashboard: `editor` or `browser` |
+| `deplens.ai.provider` | empty | AI provider for Explain Upgrade; empty uses what deplens saved |
+| `deplens.ai.model` | empty | Model of that provider; empty uses its default |
+| `deplens.ai.baseUrl` | empty | Server of the `ollama` or `compatible` provider |
 | `deplens.vulnerabilities.source` | `osv` | Where known vulnerabilities come from: `osv` (OSV.dev, no account), `snyk` (your signed-in Snyk CLI) or `off`. Machine scope: a workspace cannot set it |
 
 When `deplens.path` is empty, the executable shipped with the extension is used, then the one on `PATH`. It must be deplens 0.2.0 or newer.
@@ -130,11 +137,12 @@ When `deplens.path` is empty, the executable shipped with the extension is used,
 
 - **Workspace Trust required.** The extension is disabled in untrusted workspaces, because deplens can run the project's package manager.
 - **Pinned executable.** `deplens.path` is machine-scoped, so a repository cannot change which binary runs.
-- **Vulnerability lookups you control.** `deplens.vulnerabilities.source` is machine-scoped too, so a repository cannot send your dependency list elsewhere. OSV.dev receives package names and versions only; with `snyk`, your Snyk CLI sends Snyk the dependency tree it resolves. `off` stops both. The Snyk token is never read or logged by deplens.
+- **Vulnerability lookups you control.** `deplens.vulnerabilities.source` is machine-scoped too, so a repository cannot send your dependency list elsewhere. OSV.dev receives package names and versions only; with `snyk`, your Snyk CLI sends Snyk the dependency tree it resolves. `off` stops both in the editor. The MCP server gets the same setting when your deplens takes it there; a version that does not honour `off` for MCP still asks OSV.dev when your assistant asks for vulnerabilities. The Snyk token is never read or logged by deplens.
 - **Loopback only, per-session token.** The extension accepts only a `127.0.0.1` address from deplens and authenticates every request with a random per-session token, which it never writes to its output and never follows across redirects.
-- **No telemetry.** The extension collects nothing. AI keys stay in deplens.
+- **No telemetry.** The extension collects nothing.
 - **AI is opt-in.** Explain Upgrade previews the exact payload; nothing goes to an AI provider until you choose **Send**.
-- **Remote development.** deplens runs as a workspace extension, next to your code, in Remote - SSH, WSL, Dev Containers and Codespaces. The dashboard opens through VS Code's port forwarding (`asExternalUri`).
+- **AI keys in the keychain.** Keys set in the extension live in VS Code's secret storage and reach deplens only through its environment. `deplens.ai.provider`, `deplens.ai.model` and `deplens.ai.baseUrl` are machine-scoped, so a repository cannot choose where your evidence and key go. The key of an OpenAI-compatible server is saved for that server only: change `deplens.ai.baseUrl` and the extension asks for a new one. With a key, `http` addresses are accepted only for this machine.
+- **Remote development.** deplens runs as a workspace extension, next to your code, in Remote - SSH, WSL, Dev Containers and Codespaces. The dashboard, in its editor tab (desktop app only) or in the browser, is reached through VS Code's port forwarding (`asExternalUri`).
 - **Verified binary.** The bundled `deplens` executable is checked against the release checksums and its build provenance is verified with `gh attestation verify` when the extension is packaged.
 - **Changes on a branch.** Applying a plan never touches your current branch: it commits on a new one, with your hooks, after you confirm.
 
@@ -152,7 +160,7 @@ Run **deplens: Show Output** first; it shows what deplens printed.
 
 **An import I just added is not recognized.** Source files are scanned at startup. A changed lockfile is read again by itself, but run **deplens: Restart Server** after changing imports.
 
-**"Vulnerabilities not checked".** OSV.dev could not be reached and nothing was cached, or the Snyk CLI failed (not installed, not signed in: run `snyk auth`). The output shows why. Other problems are still shown.
+**"Vulnerabilities not checked".** OSV.dev could not be reached and nothing was cached, the Snyk CLI failed (not installed, not signed in: run `snyk auth`), or deplens did not answer the request. The message in the Problems view says which. Other problems are still shown.
 
 **Planning fails.** Planning runs your package manager, which must be installed and able to reach the registry.
 

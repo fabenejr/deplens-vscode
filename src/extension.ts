@@ -1,21 +1,27 @@
 import * as vscode from 'vscode'
+import { sameLaunch, type Launch } from './ai.ts'
+import { AIConfig } from './aisettings.ts'
 import { Annotations, type Model } from './annotations.ts'
 import type { PackageDetail } from './api-types.ts'
 import { findBinary } from './binary.ts'
 import { Changes } from './change.ts'
 import { installedPackages, packageDetail, snapshot } from './client.ts'
 import { workspaces } from './deps.ts'
+import { DashboardPanel, externalUrl, openUrl } from './dashboard.ts'
 import { DependencyTree } from './depstree.ts'
 import { hasLockfile, LOCKFILES, registerMcp } from './mcp.ts'
 import { menuItems, statusText, statusTooltip, TOOLTIP_COMMANDS, type Count, type ServerState } from './menu.ts'
 import { groupProblems, vulnerabilityNotice, type Problem } from './problems.ts'
-import { startServer, type RunningServer, type Session } from './server.ts'
+import { startCompatible, type CompatibleServer, type Session } from './server.ts'
 import { diagnostics, openLocation, problemOf, ProblemTree } from './views.ts'
+import { vulnSourceFlags } from './vulnsource.ts'
 
 interface Active {
   folder: vscode.WorkspaceFolder
-  server: RunningServer
+  server: CompatibleServer
   watcher: vscode.FileSystemWatcher
+  /** The AI settings it was started with. */
+  ai: Launch
 }
 
 let active: Active | undefined
@@ -24,6 +30,8 @@ let status: vscode.StatusBarItem
 let problems: vscode.DiagnosticCollection
 let view: vscode.TreeView<unknown>
 let changes: Changes
+let dashboard: DashboardPanel
+let aiConfig: AIConfig
 let state: ServerState = 'stopped'
 let noPlan = false
 // The problems last shown, per group, for the status bar.
@@ -42,6 +50,12 @@ export function activate(context: vscode.ExtensionContext) {
   status.name = 'deplens'
   problems = vscode.languages.createDiagnosticCollection('deplens')
   view = vscode.window.createTreeView('deplens.problems', { treeDataProvider: tree })
+  aiConfig = new AIConfig(context.secrets)
+  dashboard = new DashboardPanel(context.extensionUri, () => {
+    void start(context)
+      .then((session) => session && openDashboard(session))
+      .catch(report)
+  })
   changes = new Changes(async () => {
     const session = await start(context)
     return session && active ? { session, root: active.folder.uri } : undefined
@@ -60,6 +74,7 @@ export function activate(context: vscode.ExtensionContext) {
     changes.register(),
     registerMcp(
       () => binaryPath(context),
+      vulnerabilityFlags,
       (line) => output.appendLine(line),
     ),
     command('deplens.planChange', (problem?: Problem) => changes.plan(problem)),
@@ -76,24 +91,28 @@ export function activate(context: vscode.ExtensionContext) {
     ),
     vscode.workspace.onDidChangeConfiguration(async (event) => {
       // The source is a flag of the server: start it again with the new one.
-      if (event.affectsConfiguration('deplens.vulnerabilities.source') && active) {
-        const folder = active.folder
-        await stop()
-        await start(context, folder).catch(report)
-      }
+      if (event.affectsConfiguration('deplens.vulnerabilities.source') && active) await restart(context).catch(report)
     }),
     vscode.window.registerTreeDataProvider('deplens.dependencies', dependencyTree),
     command('deplens.start', () => start(context)),
     command('deplens.stop', stop),
-    command('deplens.restart', async () => {
-      const folder = active?.folder
-      await stop()
-      await start(context, folder)
-    }),
+    command('deplens.restart', () => restart(context)),
     command('deplens.refresh', refresh),
     command('deplens.openDashboard', async () => {
       const session = await start(context)
       if (session) await openDashboard(session)
+    }),
+    command('deplens.ai.configure', async () => {
+      if ((await aiConfig.configure()) && active) await restart(context)
+    }),
+    command('deplens.ai.setKey', async () => {
+      if ((await aiConfig.setKey(aiConfig.settings().provider || undefined)) && active) await restart(context)
+    }),
+    command('deplens.ai.clearKey', () => aiConfig.clearKey()),
+    aiConfig.onDidChange(() => void offerRestart(context).catch(report)),
+    command('deplens.openDashboardInBrowser', async () => {
+      const session = await start(context)
+      if (session) await openDashboard(session, undefined, 'browser')
     }),
     command('deplens.openPackage', async (problem: Problem) => {
       const session = await start(context)
@@ -140,10 +159,32 @@ async function start(context: vscode.ExtensionContext, folder?: vscode.Workspace
   const binary = binaryPath(context)
   output.appendLine(`Starting ${binary} for ${folder.uri.fsPath}`)
 
-  const server = startServer({
+  // The AI provider and key set in the editor, if any; the key goes in the environment only.
+  const ai = await aiConfig.launch()
+  // Another command may have started one while the key was read.
+  if (active) return (active as Active).server.ready
+  if (ai.args.length > 0) output.appendLine(`AI provider from the editor settings: ${ai.args.join(' ')}`)
+  if (ai.warning) {
+    output.appendLine(ai.warning)
+    void vscode.window.showWarningMessage(`deplens: ${ai.warning}`)
+  }
+  const vulnFlags = vulnerabilityFlags()
+  // `ready` also covers the retry for an older deplens, so every caller can await it.
+  const server = startCompatible({
     command: binary,
-    args: ['ui', '-no-open', '-json', ...vulnSourceArgs(), '-dir', folder.uri.fsPath],
+    args: ['ui', '-no-open', '-json', ...ai.args, '-dir', folder.uri.fsPath],
+    // -embed lets the editor show the dashboard in a panel.
+    // A deplens older than -vuln-source does not check vulnerabilities at all.
+    optional: [['-embed'], vulnFlags],
+    onDropped: (flag) => {
+      if (flag === '-embed') return output.appendLine(`This deplens does not know ${flag}. The dashboard opens in the browser.`)
+      const message = `This deplens does not know ${flag}, so it does not check for vulnerabilities.`
+      output.appendLine(message)
+      // Snyk was asked for by name, so say it where it is seen.
+      if (vulnFlags.includes('snyk')) void vscode.window.showWarningMessage(`deplens: ${message}`)
+    },
     cwd: folder.uri.fsPath,
+    env: ai.env,
     log: (line) => output.appendLine(line),
     onExit: (code) => {
       reset()
@@ -154,7 +195,7 @@ async function start(context: vscode.ExtensionContext, folder?: vscode.Workspace
   watcher.onDidChange(() => scheduleRefresh())
   watcher.onDidCreate(() => scheduleRefresh())
   watcher.onDidDelete(() => scheduleRefresh())
-  const current: Active = { folder, server, watcher }
+  const current: Active = { folder, server, watcher, ai }
   active = current
   setStatus('starting')
 
@@ -163,6 +204,8 @@ async function start(context: vscode.ExtensionContext, folder?: vscode.Workspace
     if (active === current) {
       setStatus('running')
       void refresh().catch(report)
+      if (server.has('-embed')) void dashboard.update(session)
+      else dashboard.close()
     }
     return session
   } catch (error) {
@@ -173,10 +216,24 @@ async function start(context: vscode.ExtensionContext, folder?: vscode.Workspace
   }
 }
 
-/** -vuln-source, left out for the default so a deplens older than the flag still starts. */
-function vulnSourceArgs(): string[] {
-  const source = vscode.workspace.getConfiguration('deplens').get<string>('vulnerabilities.source', 'osv')
-  return ['snyk', 'off'].includes(source) ? ['-vuln-source', source] : []
+/** Offers a restart when the running server does not have the current AI settings. */
+async function offerRestart(context: vscode.ExtensionContext): Promise<void> {
+  const current = active
+  if (!current) return
+  const ai = await aiConfig.launch()
+  if (active !== current || sameLaunch(ai, current.ai)) return
+  const choice = await vscode.window.showInformationMessage('deplens: restart to use the new AI settings?', 'Restart')
+  if (choice) await restart(context)
+}
+
+async function restart(context: vscode.ExtensionContext): Promise<void> {
+  const folder = active?.folder
+  await stop()
+  await start(context, folder)
+}
+
+function vulnerabilityFlags(): string[] {
+  return vulnSourceFlags(vscode.workspace.getConfiguration('deplens').get<string>('vulnerabilities.source', 'osv'))
 }
 
 /** "Plan a Change" on a deplens diagnostic, with the fix first when there is one. */
@@ -221,6 +278,7 @@ function reset(): void {
   clearTimeout(pending)
   problems.clear()
   tree.show(undefined, [])
+  void dashboard.update(undefined)
   changes.clear()
   setNoPlan(false)
   counts = []
@@ -305,14 +363,19 @@ async function pickFolder(): Promise<vscode.WorkspaceFolder | undefined> {
   return vscode.window.showWorkspaceFolderPick({ placeHolder: 'Folder for deplens to analyze' })
 }
 
-async function openDashboard({ origin, token }: Session, packageName?: string): Promise<void> {
+/**
+ * Opens the dashboard in an editor tab, or in the browser when asked or when it
+ * cannot be framed: an older deplens, or VS Code running in a browser, which
+ * deplens does not allow as a parent of its page.
+ */
+async function openDashboard(session: Session, packageName?: string, where?: 'browser'): Promise<void> {
+  const inEditor =
+    where !== 'browser' &&
+    vscode.env.uiKind === vscode.UIKind.Desktop &&
+    vscode.workspace.getConfiguration('deplens').get<string>('dashboard.openIn', 'editor') === 'editor'
+  if (inEditor && active?.server.has('-embed')) return dashboard.show(session, packageName)
   // Forwards the port when the extension runs on a remote machine.
-  const external = await vscode.env.asExternalUri(vscode.Uri.parse(origin))
-  const query = packageName ? `?${new URLSearchParams({ package: packageName }).toString()}` : ''
-  const url = `${external.toString(true).replace(/\/$/, '')}/${query}#token=${token}`
-  // A Uri would percent-encode the "=" and the web UI would not find the token.
-  // openExternal passes a string through unchanged.
-  await vscode.env.openExternal(url as unknown as vscode.Uri)
+  await openUrl(await externalUrl(session, packageName))
 }
 
 function setStatus(next: ServerState): void {
