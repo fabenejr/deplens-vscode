@@ -69,7 +69,7 @@ export class Annotations implements vscode.CodeLensProvider, vscode.HoverProvide
     const text = document.getText()
     return [
       lens(0, '$(git-compare) Plan a change', 'deplens.planChange'),
-      lens(0, '$(link-external) Dashboard', 'deplens.openDashboard'),
+      lens(0, '$(type-hierarchy) Graph', 'deplens.openDashboard'),
       ...sections(text).map(({ start, keys }) => {
         const flagged = workspace.dependencies.filter((d) => d.warning && keys.includes(d.key)).length
         const count = `${keys.length} ${keys.length === 1 ? 'dependency' : 'dependencies'}`
@@ -203,7 +203,7 @@ function card(detail: PackageDetail, dependency?: Dependency): vscode.MarkdownSt
   const argument = encodeURIComponent(JSON.stringify([{ packageName: detail.name, change: dependency?.change }]))
   text.appendMarkdown(
     `[$(git-compare) Plan a change](command:deplens.planChange?${argument}) &nbsp; ` +
-      `[$(link-external) Show in dashboard](command:deplens.openPackage?${argument})`,
+      `[$(type-hierarchy) Show graph](command:deplens.openPackage?${argument})`,
   )
   return text
 }

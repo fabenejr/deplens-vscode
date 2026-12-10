@@ -17,6 +17,8 @@ interface Active {
   watcher: vscode.FileSystemWatcher
 }
 
+const INTEGRATED_BROWSER = 'workbench.action.browser.open'
+
 let active: Active | undefined
 let output: vscode.OutputChannel
 let status: vscode.StatusBarItem
@@ -244,11 +246,22 @@ async function pickFolder(): Promise<vscode.WorkspaceFolder | undefined> {
   return vscode.window.showWorkspaceFolderPick({ placeHolder: 'Folder for deplens to analyze' })
 }
 
+/** Opens the web UI of deplens, which draws the graph, in an editor tab or in the browser. */
 async function openDashboard({ origin, token }: Session, packageName?: string): Promise<void> {
   // Forwards the port when the extension runs on a remote machine.
   const external = await vscode.env.asExternalUri(vscode.Uri.parse(origin))
   const query = packageName ? `?${new URLSearchParams({ package: packageName }).toString()}` : ''
   const url = `${external.toString(true).replace(/\/$/, '')}/${query}#token=${token}`
+  // A real browser tab: deplens forbids being framed, so a webview cannot show it.
+  // Older and compatible editors do not have it.
+  const inEditor =
+    vscode.workspace.getConfiguration('deplens').get<string>('openIn', 'editor') === 'editor' &&
+    (await vscode.commands.getCommands(true)).includes(INTEGRATED_BROWSER)
+  if (inEditor) {
+    // The filter reuses the tab already showing this server.
+    await vscode.commands.executeCommand(INTEGRATED_BROWSER, { url, reuseUrlFilter: `${new URL(url).origin}/**` })
+    return
+  }
   // A Uri would percent-encode the "=" and the web UI would not find the token.
   // openExternal passes a string through unchanged.
   await vscode.env.openExternal(url as unknown as vscode.Uri)
@@ -257,7 +270,7 @@ async function openDashboard({ origin, token }: Session, packageName?: string): 
 function setStatus(state: 'stopped' | 'starting' | 'running'): void {
   const icon = { stopped: '$(circle-outline)', starting: '$(sync~spin)', running: '$(circle-filled)' }[state]
   status.text = `${icon} deplens`
-  status.tooltip = `deplens is ${state}. Click to open the dashboard.`
+  status.tooltip = `deplens is ${state}. Click to show the graph.`
   void vscode.commands.executeCommand('setContext', 'deplens.state', state)
 }
 

@@ -9,7 +9,7 @@
 - On an import line, the editor says which version it resolves to.
 - The same problems show as diagnostics in `package.json` and in the files with undeclared imports.
 - Hovering a dependency, in `package.json` or on an import, shows why it is installed and offers to change it.
-- The dashboard opens in the browser, for the whole project or one package.
+- **Show Graph** draws the dependency graph in a tab of VS Code's integrated browser, for the whole project or one package.
 - A dependency change can be planned, read as a diff and committed on a new branch.
 - An upgrade can be explained from its changelogs and type declarations, with an AI summary if you ask for one.
 - `deplens mcp` is offered to the editor's AI assistant.
@@ -36,7 +36,7 @@ VS Code 1.101 or newer, and a `deplens` executable, version 0.2.0 or newer: set 
 
 | Command | What it does |
 |---|---|
-| deplens: Open Dashboard | Starts the server if needed and opens the web UI |
+| deplens: Show Graph | Starts the server if needed and shows the graph |
 | deplens: Start Server / Stop Server / Restart Server | Controls the server |
 | deplens: Refresh Problems | Reads the problems again |
 | deplens: Plan a Change… | Simulates a dependency change and shows the diff |
@@ -45,9 +45,9 @@ VS Code 1.101 or newer, and a `deplens` executable, version 0.2.0 or newer: set 
 | deplens: Apply Planned Change… | Commits the plan on a new branch, after you confirm |
 | deplens: Show Output | Shows what deplens printed |
 
-deplens starts when you open a trusted workspace with a lockfile; turn that off with `deplens.autoStart`. `deplens.inlineAnnotations`, `deplens.codeLens` and `deplens.currentLine` turn the annotations off. A changed lockfile is read again by itself, but source files are scanned at startup: restart the server after changing imports.
+deplens starts when you open a trusted workspace with a lockfile; turn that off with `deplens.autoStart`. `deplens.inlineAnnotations`, `deplens.codeLens` and `deplens.currentLine` turn the annotations off, and `deplens.openIn` set to `browser` opens the graph outside the editor. A changed lockfile is read again by itself, but source files are scanned at startup: restart the server after changing imports.
 
-The status bar item shows whether the server is running; click it to open the dashboard.
+The status bar item shows whether the server is running; click it to show the graph.
 
 ## Security
 

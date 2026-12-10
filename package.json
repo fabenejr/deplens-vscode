@@ -47,8 +47,9 @@
     "commands": [
       {
         "command": "deplens.openDashboard",
-        "title": "Open Dashboard",
-        "category": "deplens"
+        "title": "Show Graph",
+        "category": "deplens",
+        "icon": "$(type-hierarchy)"
       },
       {
         "command": "deplens.start",
@@ -78,9 +79,9 @@
       },
       {
         "command": "deplens.openPackage",
-        "title": "Show in Dashboard",
+        "title": "Show Graph",
         "category": "deplens",
-        "icon": "$(link-external)"
+        "icon": "$(type-hierarchy)"
       },
       {
         "command": "deplens.openLocation",
@@ -152,6 +153,19 @@
           "type": "boolean",
           "default": true,
           "description": "Say what the import on the current line resolves to."
+        },
+        "deplens.openIn": {
+          "type": "string",
+          "enum": [
+            "editor",
+            "browser"
+          ],
+          "enumDescriptions": [
+            "A tab of VS Code's integrated browser.",
+            "The default browser of the system."
+          ],
+          "default": "editor",
+          "description": "Where the dependency graph opens."
         }
       }
     },
@@ -216,6 +230,11 @@
         }
       ],
       "view/title": [
+        {
+          "command": "deplens.openDashboard",
+          "when": "view == deplens.dependencies && deplens.state == running",
+          "group": "navigation"
+        },
         {
           "command": "deplens.refresh",
           "when": "view =~ /^deplens\\.(problems|dependencies)$/ && deplens.state == running",
