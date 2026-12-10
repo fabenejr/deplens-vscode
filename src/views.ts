@@ -36,7 +36,7 @@ export class ProblemTree implements vscode.TreeDataProvider<Item> {
     // A plain string: the text comes from the lockfile and is not Markdown.
     node.tooltip = item.detail
     node.iconPath = new vscode.ThemeIcon(item.severity === 'warning' ? 'warning' : 'info')
-    node.contextValue = 'package'
+    node.contextValue = item.change === false ? 'import' : 'package'
     const location = item.locations[0]
     if (location && this.root) {
       node.command = { command: 'deplens.openLocation', title: 'Open', arguments: [this.root, location] }
@@ -46,7 +46,7 @@ export class ProblemTree implements vscode.TreeDataProvider<Item> {
 }
 
 /** The file of a location, or undefined when it would leave the repository. */
-function fileUri(root: vscode.Uri, file: string): vscode.Uri | undefined {
+export function fileUri(root: vscode.Uri, file: string): vscode.Uri | undefined {
   const target = resolve(root.fsPath, file)
   const inside = relative(root.fsPath, target)
   if (inside === '..' || inside.startsWith(`..${sep}`) || isAbsolute(inside)) return undefined

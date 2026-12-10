@@ -8,12 +8,27 @@
 - The same problems show as diagnostics in `package.json` and in the files with undeclared imports.
 - Hovering a dependency in `package.json` shows why it is installed.
 - The dashboard opens in the browser, for the whole project or one package.
+- A dependency change can be planned, read as a diff and committed on a new branch.
+- An upgrade can be explained from its changelogs and type declarations, with an AI summary if you ask for one.
+- `deplens mcp` is offered to the editor's AI assistant.
 
 Diagnostics in manifests and the hover cover Node projects. Python and Rust projects get the view and the undeclared imports.
 
+## Changing a dependency
+
+**deplens: Plan a Change…**, or the compare button on a problem, asks what to change and simulates it in a temporary copy. The manifests open in the diff editor, and the **deplens plan** view lists the files, the versions that move, the problems introduced and fixed, and the code that imports what changes. The lockfile is generated, so it has no diff.
+
+Nothing is written until you choose **Apply** and confirm. deplens then creates a branch, switches to it and commits there. It needs a clean working tree, and does not install packages: run the command it gives you.
+
+**Explain Upgrade…** gathers changelog entries and declaration changes from the registry and GitHub, and shows exactly what an AI provider would receive. It is sent only if you choose **Send**. The provider and its key are set up in deplens (dashboard or `deplens auth`), not in the extension.
+
+## AI assistant
+
+The extension registers `deplens mcp` as an MCP server for each folder with a lockfile; start it from **MCP: List Servers**. Its tools only read, and what they return (package names, versions, paths of files that import them, changelogs) goes to the assistant's provider.
+
 ## Requirements
 
-A `deplens` executable, version 0.2.0 or newer: set `deplens.path` to its absolute path, or put it on `PATH`. The platform packages ship one inside.
+VS Code 1.101 or newer, and a `deplens` executable, version 0.2.0 or newer: set `deplens.path` to its absolute path, or put it on `PATH`. The platform packages ship one inside.
 
 ## Commands
 
@@ -22,6 +37,10 @@ A `deplens` executable, version 0.2.0 or newer: set `deplens.path` to its absolu
 | deplens: Open Dashboard | Starts the server if needed and opens the web UI |
 | deplens: Start Server / Stop Server / Restart Server | Controls the server |
 | deplens: Refresh Problems | Reads the problems again |
+| deplens: Plan a Change… | Simulates a dependency change and shows the diff |
+| deplens: Show Planned Diff / Discard Plan | Opens the diff again, or forgets the plan |
+| deplens: Explain Upgrade… | Shows what changes between the two versions |
+| deplens: Apply Planned Change… | Commits the plan on a new branch, after you confirm |
 | deplens: Show Output | Shows what deplens printed |
 
 deplens starts when you open a trusted workspace with a lockfile; turn that off with `deplens.autoStart`. A changed lockfile is read again by itself, but source files are scanned at startup: restart the server after changing imports.

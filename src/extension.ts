@@ -1,8 +1,8 @@
-import { existsSync } from 'node:fs'
-import { join } from 'node:path'
 import * as vscode from 'vscode'
 import { findBinary } from './binary.ts'
+import { Changes } from './change.ts'
 import { snapshot } from './client.ts'
+import { hasLockfile, LOCKFILES, registerMcp } from './mcp.ts'
 import { groupProblems, type Problem } from './problems.ts'
 import { startServer, type RunningServer, type Session } from './server.ts'
 import { diagnostics, openLocation, ProblemTree, whyHover } from './views.ts'
@@ -15,13 +15,12 @@ interface Active {
   manifest?: string
 }
 
-const LOCKFILES = ['pnpm-lock.yaml', 'package-lock.json', 'uv.lock', 'Cargo.lock']
-
 let active: Active | undefined
 let output: vscode.OutputChannel
 let status: vscode.StatusBarItem
 let problems: vscode.DiagnosticCollection
 let view: vscode.TreeView<unknown>
+let changes: Changes
 const tree = new ProblemTree()
 // Only the newest refresh is shown.
 let generation = 0
@@ -33,6 +32,10 @@ export function activate(context: vscode.ExtensionContext) {
   status.command = 'deplens.openDashboard'
   problems = vscode.languages.createDiagnosticCollection('deplens')
   view = vscode.window.createTreeView('deplens.problems', { treeDataProvider: tree })
+  changes = new Changes(async () => {
+    const session = await start(context)
+    return session && active ? { session, root: active.folder.uri } : undefined
+  })
   setStatus('stopped')
   status.show()
 
@@ -44,6 +47,17 @@ export function activate(context: vscode.ExtensionContext) {
     status,
     problems,
     view,
+    changes.register(),
+    registerMcp(
+      () => binaryPath(context),
+      (line) => output.appendLine(line),
+    ),
+    command('deplens.planChange', (problem?: Problem) => changes.plan(problem)),
+    command('deplens.showPlanDiff', () => changes.showDiff()),
+    command('deplens.explainUpgrade', () => changes.explain()),
+    command('deplens.sendToAI', (uri?: vscode.Uri, confirmed?: unknown) => changes.sendToAI(uri, confirmed)),
+    command('deplens.applyPlan', () => changes.apply()),
+    command('deplens.discardPlan', async () => changes.clear()),
     command('deplens.start', () => start(context)),
     command('deplens.stop', stop),
     command('deplens.restart', async () => {
@@ -83,7 +97,7 @@ export function activate(context: vscode.ExtensionContext) {
     folders.length === 1 &&
     folder &&
     // The view or a command also activates the extension, lockfile or not.
-    LOCKFILES.some((file) => existsSync(join(folder.uri.fsPath, file))) &&
+    hasLockfile(folder) &&
     vscode.workspace.getConfiguration('deplens').get<boolean>('autoStart', true)
   ) {
     // Not asked for, so a failure goes to the output only.
@@ -104,12 +118,7 @@ async function start(context: vscode.ExtensionContext, folder?: vscode.Workspace
   if (active) return (active as Active).server.ready
   if (!folder) return undefined
 
-  const binary = findBinary({
-    configured: vscode.workspace.getConfiguration('deplens').get<string>('path', ''),
-    extensionDir: context.extensionPath,
-    path: process.env['PATH'],
-    platform: process.platform,
-  })
+  const binary = binaryPath(context)
   output.appendLine(`Starting ${binary} for ${folder.uri.fsPath}`)
   setStatus('starting')
 
@@ -145,6 +154,15 @@ async function start(context: vscode.ExtensionContext, folder?: vscode.Workspace
   }
 }
 
+function binaryPath(context: vscode.ExtensionContext): string {
+  return findBinary({
+    configured: vscode.workspace.getConfiguration('deplens').get<string>('path', ''),
+    extensionDir: context.extensionPath,
+    path: process.env['PATH'],
+    platform: process.platform,
+  })
+}
+
 async function stop(): Promise<void> {
   const current = active
   if (!current) return
@@ -161,6 +179,7 @@ function reset(): void {
   clearTimeout(pending)
   problems.clear()
   tree.show(undefined, [])
+  changes.clear()
   view.message = undefined
   setStatus('stopped')
 }

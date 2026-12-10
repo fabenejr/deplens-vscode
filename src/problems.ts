@@ -17,6 +17,8 @@ export interface Problem {
   packageName: string
   severity: 'warning' | 'information'
   locations: Location[]
+  /** The change to offer first; false when there is none to plan. */
+  change?: 'align' | false
 }
 
 export interface Group {
@@ -49,6 +51,7 @@ export function groupProblems({ overview, drift, duplicates, peers, deprecated, 
         detail: item.usages.map((u) => `${u.workspace}: ${u.version}`).join('\n'),
         packageName: item.name,
         severity: 'warning',
+        change: 'align',
         locations: item.usages.flatMap((u) =>
           declaredIn([u.workspace], item.name, `${item.name} ${u.version} here; workspaces use ${item.versions.join(' and ')}.`),
         ),
@@ -91,6 +94,8 @@ export function groupProblems({ overview, drift, duplicates, peers, deprecated, 
           packageName: item.package,
           severity: 'warning',
           locations: [{ file: item.file, line: item.line, message }],
+          // Nothing declares it, so there is no range to change.
+          change: false,
         }
       }),
     },
