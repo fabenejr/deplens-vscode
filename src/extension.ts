@@ -199,6 +199,7 @@ async function refresh(): Promise<void> {
     const model: Model = {
       root: current.folder.uri,
       session,
+      node: data.overview.ecosystem.manifest === 'package.json',
       workspaces: workspaces(data.overview, [...details.values()], groups),
       details,
     }
