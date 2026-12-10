@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process'
 import { StringDecoder } from 'node:string_decoder'
+import { APIVersion } from './api-types.ts'
 
 export interface Session {
   /** Loopback origin, without a trailing slash. */
@@ -11,7 +12,7 @@ export interface StartOptions {
   command: string
   args: string[]
   cwd: string
-  /** Receives the process output line by line, with the token removed. */
+  /** Receives the messages deplens writes to stderr, line by line. */
   log: (line: string) => void
   /** Called when the server stops on its own after it was ready. */
   onExit: (code: number | null) => void
@@ -23,14 +24,35 @@ export interface RunningServer {
   stop: () => Promise<void>
 }
 
-// deplens 0.1 announces itself with "open: http://127.0.0.1:PORT/#token=HEX".
-const ANNOUNCEMENT = /^open: (http:\/\/127\.0\.0\.1:\d{1,5})\/#token=([0-9a-f]{64})$/
+const TOO_OLD = 'This deplens is too old for the extension; version 0.2.0 or newer is needed.'
 
 export function redact(line: string): string {
   return line.replace(/token=[0-9a-f]+/g, 'token=<redacted>')
 }
 
-/** Starts a deplens server and resolves `ready` once it prints its address. */
+/** Reads the line `deplens ui -json` prints once it is listening (ADR-0025). */
+export function parseSession(line: string): Session {
+  let value: unknown
+  try {
+    value = JSON.parse(line)
+  } catch {
+    // The line carries the token, so it is never repeated in an error.
+    throw new Error('deplens printed something other than its session.')
+  }
+  const { apiVersion, url, token } = (value ?? {}) as Record<string, unknown>
+  if (apiVersion !== APIVersion) {
+    throw new Error(`deplens speaks API version ${String(apiVersion)}; this extension needs ${APIVersion}.`)
+  }
+  if (typeof url !== 'string' || !/^http:\/\/127\.0\.0\.1:\d{1,5}$/.test(url)) {
+    throw new Error('deplens did not give a loopback address.')
+  }
+  if (typeof token !== 'string' || !/^[0-9a-f]{64}$/.test(token)) {
+    throw new Error('deplens did not give a session token.')
+  }
+  return { origin: url, token }
+}
+
+/** Starts a deplens server and resolves `ready` once it prints its session. */
 export function startServer({ command, args, cwd, log, onExit, timeoutMs = 120_000 }: StartOptions): RunningServer {
   const child = spawn(command, args, { cwd, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true })
   let stopping = false
@@ -39,22 +61,31 @@ export function startServer({ command, args, cwd, log, onExit, timeoutMs = 120_0
 
   const ready = new Promise<Session>((resolve, reject) => {
     let started = false
+    let answered = false
     let lastError = ''
-    const timer = setTimeout(() => {
-      reject(new Error(`deplens did not start within ${Math.round(timeoutMs / 1000)}s.`))
+    let tooOld = false
+    const fail = (error: Error) => {
+      clearTimeout(timer)
+      reject(error)
       child.kill()
-    }, timeoutMs)
+    }
+    const timer = setTimeout(() => fail(new Error(`deplens did not start within ${Math.round(timeoutMs / 1000)}s.`)), timeoutMs)
 
     forEachLine(child.stdout, (line) => {
-      log(redact(line))
-      const match = ANNOUNCEMENT.exec(line)
-      if (!match || started) return
-      started = true
-      clearTimeout(timer)
-      resolve({ origin: match[1]!, token: match[2]! })
+      if (answered) return
+      answered = true
+      try {
+        const session = parseSession(line)
+        started = true
+        clearTimeout(timer)
+        resolve(session)
+      } catch (error) {
+        fail(error as Error)
+      }
     })
     forEachLine(child.stderr, (line) => {
       lastError = line
+      if (line.includes('flag provided but not defined: -json')) tooOld = true
       log(redact(line))
     })
 
@@ -64,8 +95,9 @@ export function startServer({ command, args, cwd, log, onExit, timeoutMs = 120_0
     })
     child.once('close', (code) => {
       clearTimeout(timer)
-      if (!started) reject(new Error(redact(lastError) || `deplens exited with code ${code} before it was ready.`))
-      else if (!stopping) onExit(code)
+      if (!started) {
+        reject(new Error(tooOld ? TOO_OLD : redact(lastError) || `deplens exited with code ${code} before it was ready.`))
+      } else if (!stopping) onExit(code)
     })
   })
 

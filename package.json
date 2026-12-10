@@ -15,7 +15,7 @@
     "vscode": "^1.100.0"
   },
   "deplens": {
-    "version": "0.1.0"
+    "version": "0.2.0"
   },
   "categories": [
     "Other"
@@ -69,6 +69,23 @@
         "command": "deplens.showOutput",
         "title": "Show Output",
         "category": "deplens"
+      },
+      {
+        "command": "deplens.refresh",
+        "title": "Refresh Problems",
+        "category": "deplens",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "deplens.openPackage",
+        "title": "Show in Dashboard",
+        "category": "deplens",
+        "icon": "$(link-external)"
+      },
+      {
+        "command": "deplens.openLocation",
+        "title": "Open Location",
+        "category": "deplens"
       }
     ],
     "configuration": {
@@ -79,8 +96,54 @@
           "default": "",
           "scope": "machine",
           "markdownDescription": "Absolute path to a `deplens` executable. When empty, the one shipped with the extension is used, then the one on `PATH`. Cannot be set by a workspace."
+        },
+        "deplens.autoStart": {
+          "type": "boolean",
+          "default": true,
+          "description": "Start deplens when a trusted workspace with a lockfile is opened."
         }
       }
+    },
+    "views": {
+      "explorer": [
+        {
+          "id": "deplens.problems",
+          "name": "deplens"
+        }
+      ]
+    },
+    "viewsWelcome": [
+      {
+        "view": "deplens.problems",
+        "contents": "deplens is not running.\n[Start deplens](command:deplens.start)",
+        "when": "deplens.state != running && deplens.state != starting"
+      }
+    ],
+    "menus": {
+      "commandPalette": [
+        {
+          "command": "deplens.openPackage",
+          "when": "false"
+        },
+        {
+          "command": "deplens.openLocation",
+          "when": "false"
+        }
+      ],
+      "view/title": [
+        {
+          "command": "deplens.refresh",
+          "when": "view == deplens.problems && deplens.state == running",
+          "group": "navigation"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "deplens.openPackage",
+          "when": "view == deplens.problems && viewItem == package",
+          "group": "inline"
+        }
+      ]
     }
   },
   "scripts": {
@@ -90,13 +153,15 @@
     "watch": "node esbuild.mjs --watch",
     "vscode:prepublish": "npm run typecheck && node esbuild.mjs --production",
     "fetch-binary": "node scripts/fetch-binary.mjs",
-    "package": "vsce package --no-dependencies"
+    "package": "vsce package --no-dependencies",
+    "check-bundle": "node scripts/check-bundle.cjs"
   },
   "devDependencies": {
     "@types/node": "^22.20.7",
     "@types/vscode": "~1.100.0",
     "@vscode/vsce": "^4.1.1",
     "esbuild": "^0.28.2",
+    "jsonc-parser": "^3.3.1",
     "typescript": "^7.0.2"
   }
 }
