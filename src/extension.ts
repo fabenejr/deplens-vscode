@@ -1,3 +1,5 @@
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
 import * as vscode from 'vscode'
 import { findBinary } from './binary.ts'
 import { snapshot } from './client.ts'
@@ -9,9 +11,11 @@ interface Active {
   folder: vscode.WorkspaceFolder
   server: RunningServer
   watcher: vscode.FileSystemWatcher
+  /** The manifest of the ecosystem deplens read, known after the first refresh. */
+  manifest?: string
 }
 
-const LOCKFILES = '{pnpm-lock.yaml,package-lock.json,uv.lock,Cargo.lock}'
+const LOCKFILES = ['pnpm-lock.yaml', 'package-lock.json', 'uv.lock', 'Cargo.lock']
 
 let active: Active | undefined
 let output: vscode.OutputChannel
@@ -65,6 +69,8 @@ export function activate(context: vscode.ExtensionContext) {
           const root = active?.folder.uri
           // Another folder's manifest says nothing about this graph.
           if (!root || vscode.workspace.getWorkspaceFolder(document.uri)?.uri.toString() !== root.toString()) return undefined
+          // The graph of a Python or Rust project says nothing about a package.json.
+          if (active?.manifest !== 'package.json') return undefined
           return whyHover(() => active?.server.ready).provideHover(document, position, token)
         },
       },
@@ -72,9 +78,16 @@ export function activate(context: vscode.ExtensionContext) {
   )
 
   const folders = vscode.workspace.workspaceFolders ?? []
-  if (folders.length === 1 && vscode.workspace.getConfiguration('deplens').get<boolean>('autoStart', true)) {
+  const [folder] = folders
+  if (
+    folders.length === 1 &&
+    folder &&
+    // The view or a command also activates the extension, lockfile or not.
+    LOCKFILES.some((file) => existsSync(join(folder.uri.fsPath, file))) &&
+    vscode.workspace.getConfiguration('deplens').get<boolean>('autoStart', true)
+  ) {
     // Not asked for, so a failure goes to the output only.
-    void start(context, folders[0]).catch((error: unknown) => output.appendLine(messageOf(error)))
+    void start(context, folder).catch((error: unknown) => output.appendLine(messageOf(error)))
   }
 }
 
@@ -110,7 +123,7 @@ async function start(context: vscode.ExtensionContext, folder?: vscode.Workspace
       report(new Error(`The deplens server stopped (exit code ${code}).`))
     },
   })
-  const watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(folder, LOCKFILES))
+  const watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(folder, `{${LOCKFILES.join(',')}}`))
   watcher.onDidChange(scheduleRefresh)
   watcher.onDidCreate(scheduleRefresh)
   watcher.onDidDelete(scheduleRefresh)
@@ -176,6 +189,7 @@ async function refresh(): Promise<void> {
   if (!result || mine !== generation) return
   const { data, groups, found } = result
 
+  current.manifest = data.overview.ecosystem.manifest
   problems.clear()
   problems.set(found)
   tree.show(current.folder.uri, groups)
