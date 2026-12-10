@@ -1,3 +1,4 @@
+.claude/**
 .vscode/**
 .github/**
 node_modules/**
@@ -7,3 +8,4 @@ dist/**/*.map
 esbuild.mjs
 tsconfig.json
 .gitignore
+media/screenshots/**
