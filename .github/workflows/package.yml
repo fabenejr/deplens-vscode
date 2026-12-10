@@ -1,7 +1,19 @@
 name: package
 
 # Builds one VSIX per platform, each with the deplens binary of the version in
-# package.json. It publishes nothing: download the artifacts of the run.
+# package.json.
+#
+# On a `v*` tag it also attests the VSIX files, creates the GitHub Release and,
+# after approval in the `marketplace` environment, publishes to the VS Code
+# Marketplace and Open VSX. A store whose token secret is empty is skipped.
+#
+# Tags: `v1.2.3` publishes 1.2.3 as a release. `v1.2.3-<anything>` publishes
+# 1.2.3 as a pre-release: the Marketplace only takes major.minor.patch, so the
+# suffix stays in the tag and package.json keeps 1.2.3. Each version can be
+# published once, so pre-release and release need different versions (for
+# example odd minor versions for pre-releases).
+#
+# workflow_dispatch only builds: download the artifacts of the run.
 
 on:
   workflow_dispatch:
@@ -11,9 +23,53 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: package-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
+  meta:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      prerelease: ${{ steps.version.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - id: version
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          version=$(node -p "require('./package.json').version")
+          case "$version" in
+            *-*|*+*) echo "::error::package.json version $version must be major.minor.patch (the Marketplace rejects semver pre-release versions)"; exit 1 ;;
+          esac
+          prerelease=false
+          if [ "$REF_TYPE" = tag ]; then
+            tag=${REF_NAME#v}
+            base=${tag%%-*}
+            if [ "$base" != "$version" ]; then
+              echo "::error::tag $REF_NAME does not match package.json version $version"
+              exit 1
+            fi
+            [ "$tag" != "$base" ] && prerelease=true
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "prerelease=$prerelease" >> "$GITHUB_OUTPUT"
+          echo "version $version, pre-release $prerelease"
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+
   vsix:
     name: vsix (${{ matrix.target }})
+    needs: meta
     strategy:
       matrix:
         target: [linux-x64, linux-arm64, darwin-x64, darwin-arm64, win32-x64]
@@ -32,11 +88,99 @@ jobs:
         env:
           TARGET: ${{ matrix.target }}
           GH_TOKEN: ${{ github.token }}
-      - run: npm run package -- --target "$TARGET" --out "deplens-$TARGET.vsix"
+      - run: |
+          args=(--target "$TARGET" --out "deplens-$TARGET.vsix")
+          [ "$PRERELEASE" = true ] && args+=(--pre-release)
+          npm run package -- "${args[@]}"
         env:
           TARGET: ${{ matrix.target }}
+          PRERELEASE: ${{ needs.meta.outputs.prerelease }}
+      - run: npm run check-bundle
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: deplens-${{ matrix.target }}
           path: "*.vsix"
           if-no-files-found: error
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: [meta, vsix]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write # create the release
+      id-token: write # sign the provenance
+      attestations: write # store the provenance
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: deplens-*
+          path: vsix
+          merge-multiple: true
+      - run: ls -l vsix && test "$(ls vsix/*.vsix | wc -l)" -eq 5
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: vsix/*.vsix
+      - name: Create the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          VERSION: ${{ needs.meta.outputs.version }}
+          PRERELEASE: ${{ needs.meta.outputs.prerelease }}
+        run: |
+          args=(--repo "$GITHUB_REPOSITORY" --verify-tag --title "$TAG")
+          if node scripts/release-notes.mjs "$VERSION" > "$RUNNER_TEMP/notes.md"; then
+            args+=(--notes-file "$RUNNER_TEMP/notes.md")
+          else
+            echo "::warning::no CHANGELOG.md section for $VERSION; using generated notes"
+            args+=(--generate-notes)
+          fi
+          [ "$PRERELEASE" = true ] && args+=(--prerelease --latest=false)
+          gh release create "$TAG" vsix/*.vsix "${args[@]}"
+
+  publish:
+    needs: [meta, release]
+    runs-on: ubuntu-24.04
+    # Add required reviewers to this environment so that publishing waits for approval.
+    environment:
+      name: marketplace
+      url: https://marketplace.visualstudio.com/items?itemName=fabenejr.deplens
+    permissions: {}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: deplens-*
+          path: vsix
+          merge-multiple: true
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Publish to the VS Code Marketplace
+        env:
+          VSCE_PAT: ${{ secrets.VSCE_PAT }}
+          PRERELEASE: ${{ needs.meta.outputs.prerelease }}
+        run: |
+          if [ -z "$VSCE_PAT" ]; then
+            echo "::notice::VSCE_PAT is not set; skipping the VS Code Marketplace"
+            exit 0
+          fi
+          args=(--packagePath vsix/*.vsix --skip-duplicate)
+          [ "$PRERELEASE" = true ] && args+=(--pre-release)
+          # vsce reads the token from VSCE_PAT.
+          npx --yes @vscode/vsce@4.1.1 publish "${args[@]}"
+      - name: Publish to Open VSX
+        env:
+          OVSX_PAT: ${{ secrets.OVSX_PAT }}
+          PRERELEASE: ${{ needs.meta.outputs.prerelease }}
+        run: |
+          if [ -z "$OVSX_PAT" ]; then
+            echo "::notice::OVSX_PAT is not set; skipping Open VSX"
+            exit 0
+          fi
+          args=(--packagePath vsix/*.vsix --skip-duplicate)
+          [ "$PRERELEASE" = true ] && args+=(--pre-release)
+          # ovsx reads the token from OVSX_PAT.
+          npx --yes ovsx@1.5.0 publish "${args[@]}"

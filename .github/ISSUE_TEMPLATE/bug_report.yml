@@ -1,0 +1,80 @@
+name: Bug report
+description: Something in the deplens extension does not work as expected.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report a bug. For a security vulnerability, do not open an issue: follow SECURITY.md instead. If the finding itself is wrong (deplens reports a problem that is not there, or misses one), the issue may belong in [fabenejr/deplens](https://github.com/fabenejr/deplens/issues).
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open a pnpm workspace with ...
+        2. Run "deplens: Plan a Change…"
+        3. ...
+    validations:
+      required: true
+  - type: input
+    id: vscode-version
+    attributes:
+      label: VS Code version
+      description: From Help > About, or `code --version`.
+      placeholder: "1.101.0"
+    validations:
+      required: true
+  - type: input
+    id: extension-version
+    attributes:
+      label: Extension version
+      description: From the Extensions view.
+      placeholder: "0.1.0"
+    validations:
+      required: true
+  - type: input
+    id: deplens-version
+    attributes:
+      label: deplens CLI version (if not the bundled one)
+      description: Only if you set `deplens.path` or use the deplens on PATH instead of the bundled one.
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options:
+        - Windows
+        - macOS
+        - Linux
+        - Remote (SSH, WSL, Dev Container or Codespaces)
+    validations:
+      required: true
+  - type: dropdown
+    id: package-manager
+    attributes:
+      label: Package manager
+      multiple: true
+      options:
+        - pnpm
+        - npm
+        - uv
+        - Cargo
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: deplens output log
+      description: 'Run "deplens: Show Output" and paste the relevant lines. Remove anything private, such as package names you cannot share.'
+      render: text
+  - type: textarea
+    id: extra
+    attributes:
+      label: Anything else?
+      description: Screenshots, a minimal repository, or other context.

@@ -1,11 +1,39 @@
-.claude/**
-.vscode/**
-.github/**
-node_modules/**
-scripts/**
+# The VSIX holds dist/extension.cjs, bin/ (per-platform packages), media/,
+# README.md, CHANGELOG.md, LICENSE and package.json. vsce adds its own
+# defaults (lockfiles, .editorconfig, .gitattributes, *.vsix, .github, ...).
+# A negated line (!) wins over every other line, whatever its position.
+
+# Sources, tests and build configuration
 src/**
-dist/**/*.map
+scripts/**
+**/*.test.*
 esbuild.mjs
 tsconfig.json
+dist/**
+!dist/extension.cjs
+
+# Editor, agent and repository settings
+.claude/**
+.vscode/**
+.vscode-test/**
+.github/**
+.editorconfig
+.gitattributes
 .gitignore
-media/screenshots/**
+.npmrc
+.env*
+
+# Dependencies (bundled into dist/extension.cjs)
+node_modules/**
+
+# Repository documents
+docs/**
+CONTRIBUTING.md
+SECURITY.md
+CODE_OF_CONDUCT.md
+SUPPORT.md
+
+# Build leftovers
+*.vsix
+*.log
+coverage/**

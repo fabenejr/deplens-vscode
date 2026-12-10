@@ -71,6 +71,16 @@ export class Changes implements vscode.TreeDataProvider<Node>, vscode.TextDocume
     )
   }
 
+  /** What may be done with the plan being looked at. */
+  get state(): { hasPlan: boolean; canApply: boolean; canExplain: boolean } {
+    const current = this.current
+    return {
+      hasPlan: current !== undefined,
+      canApply: current !== undefined && !current.plan.applied,
+      canExplain: (current?.plan.explainable.length ?? 0) > 0,
+    }
+  }
+
   /** Forgets the plan: deplens keeps plans in memory, so they end with it. */
   clear(): void {
     this.generation++
@@ -267,9 +277,10 @@ export class Changes implements vscode.TreeDataProvider<Node>, vscode.TextDocume
   private show(current: CurrentPlan | undefined): void {
     this.current = current
     const set = (key: string, value: boolean) => void vscode.commands.executeCommand('setContext', key, value)
-    set('deplens.hasPlan', current !== undefined)
-    set('deplens.canApply', current !== undefined && !current.plan.applied)
-    set('deplens.canExplain', (current?.plan.explainable.length ?? 0) > 0)
+    const { hasPlan, canApply, canExplain } = this.state
+    set('deplens.hasPlan', hasPlan)
+    set('deplens.canApply', canApply)
+    set('deplens.canExplain', canExplain)
     this.treeChanged.fire()
   }
 
