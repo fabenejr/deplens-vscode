@@ -7,6 +7,9 @@ updates:
     ignore:
       # Must not exceed engines.vscode in package.json.
       - dependency-name: "@types/vscode"
+      # Newer types would allow APIs that the Node in VS Code does not have.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: /
     schedule:
