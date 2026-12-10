@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- **Vulnerable packages**: known vulnerabilities of installed versions, from OSV.dev by default or from your signed-in Snyk CLI, in the Problems view, as diagnostics in `package.json` (warnings for high and critical, linked to the advisory), in the hover and in the status bar count. A transitive package is marked on the dependency that brings it in. Needs deplens with `GET /api/vulnerabilities`; an older one shows the other problems as before.
+- **Plan a Change** and a quick fix offer the update to the fixed version first, or the update of the dependency that brings a vulnerable package in. Explain Upgrade says, before anything is sent, which advisories the new version fixes.
+- `deplens.vulnerabilities.source` setting (`osv`, `snyk` or `off`), machine-scoped; changing it restarts deplens.
+
 ## [0.1.0] - 2026-12-10 (preview)
 
 First public preview, published as `fabenejr.deplens` with the display name "deplens — Dependency Insights".

@@ -367,6 +367,20 @@ async function ask(session: Session, problem?: Problem): Promise<PlanRequest | u
   const { capabilities } = await overview(session)
   if (!capabilities.plan) throw new Error('deplens cannot plan changes for this project.')
 
+  // A problem may come with the plan that fixes it, such as an update to a fixed version.
+  if (problem?.plans?.length) {
+    const other = { label: '$(edit) Another change…', detail: `Update, remove or replace ${problem.packageName} yourself`, request: undefined }
+    const picked = await vscode.window.showQuickPick([...problem.plans.map((p) => ({ ...p, label: `$(shield) ${p.label}` })), other], {
+      placeHolder: `Change ${problem.packageName}`,
+      matchOnDetail: true,
+    })
+    if (!picked) return undefined
+    if (picked.request) {
+      if (!capabilities.operations.includes(picked.request.kind)) throw new Error(`deplens cannot ${picked.request.kind} packages in this project.`)
+      return picked.request
+    }
+  }
+
   let name = problem?.packageName
   if (!name) {
     const direct = (await installedPackages(session)).filter((p) => p.direct)

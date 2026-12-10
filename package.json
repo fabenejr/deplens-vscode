@@ -312,6 +312,23 @@
           "order": 22,
           "format": "uri",
           "markdownDescription": "Server of the `ollama` or `compatible` provider, such as `https://llm.example.com/v1`. Needed by `compatible`, whose key is only sent to the server it was saved for; use https unless the server is on this machine. Cannot be set by a workspace, so a repository cannot send your key elsewhere."
+
+        },
+        "deplens.vulnerabilities.source": {
+          "type": "string",
+          "enum": [
+            "osv",
+            "snyk",
+            "off"
+          ],
+          "enumDescriptions": [
+            "OSV.dev: free, no account. Only package names and versions are sent.",
+            "Your own Snyk CLI, installed and signed in with `snyk auth`. It sends Snyk the dependency tree, not your code.",
+            "Do not look up known vulnerabilities."
+          ],
+          "default": "osv",
+          "scope": "machine",
+          "markdownDescription": "Where known vulnerabilities of installed packages come from, for the editor and the MCP server. Changing it restarts deplens. A deplens without the vulnerability check ignores it. Cannot be set by a workspace, so a repository cannot send your dependency list somewhere else."
         }
       }
     },

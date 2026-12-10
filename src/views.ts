@@ -68,6 +68,9 @@ export async function openLocation(root: vscode.Uri, location: Location): Promis
   await vscode.window.showTextDocument(document, selection ? { selection } : {})
 }
 
+/** The problem behind each diagnostic, for the quick fix that plans its change. */
+export const problemOf = new WeakMap<vscode.Diagnostic, Problem>()
+
 export async function diagnostics(root: vscode.Uri, groups: Group[]): Promise<[vscode.Uri, vscode.Diagnostic[]][]> {
   const byFile = new Map<string, { location: Location; problem: Problem }[]>()
   for (const problem of groups.flatMap((g) => g.problems)) {
@@ -95,6 +98,10 @@ export async function diagnostics(root: vscode.Uri, groups: Group[]): Promise<[v
           problem.severity === 'warning' ? vscode.DiagnosticSeverity.Warning : vscode.DiagnosticSeverity.Information
         const diagnostic = new vscode.Diagnostic(range, location.message, severity)
         diagnostic.source = 'deplens'
+        if (problem.link?.url.startsWith('https://')) {
+          diagnostic.code = { value: problem.link.id, target: vscode.Uri.parse(problem.link.url) }
+        }
+        problemOf.set(diagnostic, problem)
         return [diagnostic]
       }),
     ])

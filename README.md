@@ -16,6 +16,7 @@ deplens for VS Code brings the [deplens](https://github.com/fabenejr/deplens) en
 ## Why deplens
 
 - **Catch drift before it breaks a build.** See when workspaces of the same monorepo pin different versions of a package, when a package is installed at several versions, when a peer dependency is not satisfied, when a package is deprecated, and when code imports something it never declared.
+- **Know which installed versions are vulnerable.** Known security advisories from [OSV.dev](https://osv.dev) (free, no account), or from your own signed-in Snyk CLI, show on the dependency that is affected or that brings it in, with the version that fixes them and a plan to get there.
 - **Answers where the code is.** Installed versions and problems sit at the end of each dependency line, and a hover explains why a package is installed, in `package.json` and on the import itself.
 - **Safe changes, reviewed as a diff.** Updates, alignments, replacements and removals are simulated in a temporary copy first. Nothing is written until you confirm, and then the change lands as a commit on a new branch, with your Git hooks.
 - **Your code goes to AI only when you say so.** Explain Upgrade shows exactly what an AI provider would receive and sends nothing until you choose **Send**. The extension sends no telemetry.
@@ -41,14 +42,14 @@ The platform packages ship the `deplens` executable, so there is nothing else to
 - Each dependency line ends with the installed version and its problems, with a CodeLens summary and actions above each section.
 - Hovering a dependency, in `package.json` or on an import, shows its problems, why it is installed, and actions to change it.
 - The import on the current line says which version it resolves to.
-- Problems also appear as diagnostics in `package.json` and on the import lines, so they show in the Problems panel.
+- Problems also appear as diagnostics in `package.json` and on the import lines, so they show in the Problems panel. Known vulnerabilities are warnings when high or critical, link to the advisory, and offer a quick fix that plans the update to the fixed version.
 
 ![Hover on a dependency, with its problems, why it is installed and the actions](https://raw.githubusercontent.com/fabenejr/deplens-vscode/main/media/screenshots/hover.png)
 
 ### In the Activity Bar
 
 - **Dependencies:** every direct dependency by workspace, with the files that import it.
-- **Problems:** version drift, peer dependency issues, deprecated packages, undeclared imports and packages installed at several versions.
+- **Problems:** vulnerable packages, version drift, peer dependency issues, deprecated packages, undeclared imports and packages installed at several versions.
 - **Planned change:** the files, the versions that move, the problems introduced and fixed, and the code that imports what changes.
 
 The view title has **Open Dashboard** or **Start** at hand, with **Restart**, **Stop**, **Output** and **Settings** in its overflow menu.
@@ -56,6 +57,12 @@ The view title has **Open Dashboard** or **Start** at hand, with **Restart**, **
 ### Status bar and quick actions
 
 The status bar item shows whether deplens is running and how many warnings it found. Clicking it, or pressing `Ctrl+Alt+Shift+D` (`Cmd+Alt+Shift+D` on macOS), opens **deplens: Show Actions…**: start, restart or stop, open the dashboard, refresh, plan a change and act on the current plan, explain an upgrade, show the output, open the settings, or get started.
+
+### Known vulnerabilities
+
+deplens looks up every installed version in [OSV.dev](https://osv.dev), which needs no account, and shows **Vulnerable packages** in the Problems view: the advisories (GHSA, CVE, PYSEC, RUSTSEC ids), their severity, the first version that fixes them and the workspaces that use the package. A direct dependency is marked on its line in `package.json`; a transitive one on the dependency that brings it in. The hover lists the advisories, and **Plan a Change** offers the update to the fixed version first, or the update of the package that brings it in. Explaining that upgrade says, for each advisory, whether the new version fixes it.
+
+Only package names and versions are sent to OSV.dev, never your code. Answers are cached for 6 hours; offline, deplens uses the cache and the Problems view says what could not be checked. Set `deplens.vulnerabilities.source` to `snyk` to use your own Snyk CLI instead (installed and signed in with `snyk auth`), or to `off`. deplens does not scan your code: for that, use Snyk's own extension.
 
 ### Plan, review and apply a change
 
@@ -122,6 +129,7 @@ Moving a version to the catalog is offered for pnpm only.
 | `deplens.ai.provider` | empty | AI provider for Explain Upgrade; empty uses what deplens saved |
 | `deplens.ai.model` | empty | Model of that provider; empty uses its default |
 | `deplens.ai.baseUrl` | empty | Server of the `ollama` or `compatible` provider |
+| `deplens.vulnerabilities.source` | `osv` | Where known vulnerabilities come from: `osv` (OSV.dev, no account), `snyk` (your signed-in Snyk CLI) or `off`. Machine scope: a workspace cannot set it |
 
 When `deplens.path` is empty, the executable shipped with the extension is used, then the one on `PATH`. It must be deplens 0.2.0 or newer.
 
@@ -129,6 +137,7 @@ When `deplens.path` is empty, the executable shipped with the extension is used,
 
 - **Workspace Trust required.** The extension is disabled in untrusted workspaces, because deplens can run the project's package manager.
 - **Pinned executable.** `deplens.path` is machine-scoped, so a repository cannot change which binary runs.
+- **Vulnerability lookups you control.** `deplens.vulnerabilities.source` is machine-scoped too, so a repository cannot send your dependency list elsewhere. OSV.dev receives package names and versions only; with `snyk`, your Snyk CLI sends Snyk the dependency tree it resolves. `off` stops both in the editor. The MCP server gets the same setting when your deplens takes it there; a version that does not honour `off` for MCP still asks OSV.dev when your assistant asks for vulnerabilities. The Snyk token is never read or logged by deplens.
 - **Loopback only, per-session token.** The extension accepts only a `127.0.0.1` address from deplens and authenticates every request with a random per-session token, which it never writes to its output and never follows across redirects.
 - **No telemetry.** The extension collects nothing.
 - **AI is opt-in.** Explain Upgrade previews the exact payload; nothing goes to an AI provider until you choose **Send**.
@@ -151,9 +160,11 @@ Run **deplens: Show Output** first; it shows what deplens printed.
 
 **An import I just added is not recognized.** Source files are scanned at startup. A changed lockfile is read again by itself, but run **deplens: Restart Server** after changing imports.
 
+**"Vulnerabilities not checked".** OSV.dev could not be reached and nothing was cached, the Snyk CLI failed (not installed, not signed in: run `snyk auth`), or deplens did not answer the request. The message in the Problems view says which. Other problems are still shown.
+
 **Planning fails.** Planning runs your package manager, which must be installed and able to reach the registry.
 
-**Does my code leave my machine?** Not unless you ask. The analysis runs locally. Explain Upgrade fetches public changelogs from the registry and GitHub, and sends a summary request to an AI provider only after you preview it and choose **Send**. The MCP server answers your own AI assistant, which runs only when you start it.
+**Does my code leave my machine?** Not unless you ask. The analysis runs locally. The installed package names and versions are sent to OSV.dev to look up known vulnerabilities, unless `deplens.vulnerabilities.source` is `off`. Explain Upgrade fetches public changelogs from the registry and GitHub, and sends a summary request to an AI provider only after you preview it and choose **Send**. The MCP server answers your own AI assistant, which runs only when you start it.
 
 ## Roadmap
 

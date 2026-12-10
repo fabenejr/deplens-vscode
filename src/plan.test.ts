@@ -41,6 +41,7 @@ test('shows the whole payload before it can be sent', () => {
       omittedVersions: 0,
       api: { partial: false, allSymbols: false, changes: [], removed: 0, changed: 0, added: 0, omitted: 0 },
       notes: [],
+      advisories: [],
     },
     payload: { system: 'the system text', prompt: 'the prompt text', hash: 'h' },
     provider: { name: 'anthropic', model: 'some-model' },
@@ -49,6 +50,27 @@ test('shows the whole payload before it can be sent', () => {
   assert.match(shown, /Nothing has been sent/)
   assert.match(shown, /anthropic \(some-model\)/)
   assert.ok(shown.includes('the system text\n\nthe prompt text'))
+})
+
+test('says before sending which vulnerabilities the upgrade fixes', () => {
+  const explanation = {
+    evidence: {
+      package: 'lodash',
+      from: '4.17.20',
+      to: '4.17.21',
+      notes: [],
+      omittedVersions: 0,
+      advisories: [
+        { ref: 'V1', id: 'GHSA-a', aliases: [], severity: 'high', summary: 'Injection', fixed: '4.17.21', fixedByUpgrade: true, known: true },
+        { ref: 'V2', id: 'GHSA-b', aliases: [], severity: 'medium', summary: 'Pollution', fixed: '4.18.0', fixedByUpgrade: false, known: true },
+      ],
+    },
+    payload: { system: 's', prompt: 'p', hash: 'h' },
+    provider: null,
+  } as unknown as Explanation
+  const shown = evidenceText(explanation)
+  assert.match(shown, /Security: 4\.17\.20 has 2 known vulnerabilities; 4\.17\.21 fixes 1 of them\./)
+  assert.match(shown, /\[V2\] medium GHSA-b: Pollution \(not fixed, first fixed in 4\.18\.0\)/)
 })
 
 test('writes with the origin deplens requires, and reports its errors', async (t) => {

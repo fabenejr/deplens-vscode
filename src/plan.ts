@@ -61,6 +61,16 @@ export function evidenceText({ evidence, payload, provider }: Explanation): stri
       'Below the line is the evidence a provider would receive.',
     )
   }
+  // An older deplens sends no advisories.
+  const advisories = evidence.advisories ?? []
+  if (advisories.length > 0) {
+    const fixed = advisories.filter((a) => a.known && a.fixedByUpgrade).length
+    header.push(`Security: ${evidence.from} has ${advisories.length} known ${advisories.length === 1 ? 'vulnerability' : 'vulnerabilities'}; ${evidence.to} fixes ${fixed} of them.`)
+    for (const a of advisories) {
+      const verdict = !a.known ? 'unknown' : a.fixedByUpgrade ? 'fixed' : a.fixed ? `not fixed, first fixed in ${a.fixed}` : 'not fixed, no fix known'
+      header.push(`  [${a.ref}] ${a.severity} ${a.id}: ${a.summary} (${verdict})`)
+    }
+  }
   for (const note of evidence.notes) header.push(`Note: ${note}`)
   if (evidence.omittedVersions > 0) header.push(`Note: ${evidence.omittedVersions} patch releases left out to keep this short.`)
   return [...header, '', '─'.repeat(72), '', payload.system, '', payload.prompt, ''].join('\n')
