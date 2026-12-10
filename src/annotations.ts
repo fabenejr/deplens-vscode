@@ -11,6 +11,8 @@ import { whyChains } from './why.ts'
 export interface Model {
   root: vscode.Uri
   session: Session
+  /** Whether deplens read a Node project. */
+  node: boolean
   workspaces: Workspace[]
   /** The direct dependencies, by package name. */
   details: Map<string, PackageDetail>
@@ -92,7 +94,8 @@ export class Annotations implements vscode.CodeLensProvider, vscode.HoverProvide
       const found = declarations(document.getText()).find((d) => document.positionAt(d.start).line === position.line)
       dependency = found && workspace.dependencies.find((d) => d.key === found.key)
       name = found?.name
-    } else if (SOURCES.includes(document.languageId)) {
+    } else if (model.node && SOURCES.includes(document.languageId)) {
+      // The graph of a Python or Rust project says nothing about a JavaScript import.
       name = importedPackage(line.text)
       // Only on the module name, not on everything else the line holds.
       const column = name ? line.text.indexOf(name) : -1
