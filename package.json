@@ -137,26 +137,50 @@
           "type": "boolean",
           "default": true,
           "description": "Start deplens when a trusted workspace with a lockfile is opened."
+        },
+        "deplens.inlineAnnotations": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show the installed version and problems at the end of each dependency line in package.json."
+        },
+        "deplens.codeLens": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show a summary and actions above the dependencies in package.json."
+        },
+        "deplens.currentLine": {
+          "type": "boolean",
+          "default": true,
+          "description": "Say what the import on the current line resolves to."
         }
       }
     },
     "views": {
-      "explorer": [
+      "deplens": [
+        {
+          "id": "deplens.dependencies",
+          "name": "Dependencies"
+        },
         {
           "id": "deplens.problems",
-          "name": "deplens"
+          "name": "Problems"
         },
         {
           "id": "deplens.plan",
-          "name": "deplens plan",
+          "name": "Planned change",
           "when": "deplens.hasPlan"
         }
       ]
     },
     "viewsWelcome": [
       {
+        "view": "deplens.dependencies",
+        "contents": "deplens is not running.\n[Start deplens](command:deplens.start)\nIt needs a folder with a lockfile.",
+        "when": "deplens.state != running && deplens.state != starting"
+      },
+      {
         "view": "deplens.problems",
-        "contents": "deplens is not running.\n[Start deplens](command:deplens.start)",
+        "contents": "deplens is not running.\n[Start deplens](command:deplens.start)\nIt needs a folder with a lockfile.",
         "when": "deplens.state != running && deplens.state != starting"
       }
     ],
@@ -194,12 +218,12 @@
       "view/title": [
         {
           "command": "deplens.refresh",
-          "when": "view == deplens.problems && deplens.state == running",
+          "when": "view =~ /^deplens\\.(problems|dependencies)$/ && deplens.state == running",
           "group": "navigation"
         },
         {
           "command": "deplens.planChange",
-          "when": "view == deplens.problems && deplens.state == running",
+          "when": "view =~ /^deplens\\.(problems|dependencies)$/ && deplens.state == running",
           "group": "navigation"
         },
         {
@@ -226,12 +250,12 @@
       "view/item/context": [
         {
           "command": "deplens.planChange",
-          "when": "view == deplens.problems && viewItem == package",
+          "when": "(view == deplens.problems || view == deplens.dependencies) && viewItem == package",
           "group": "inline"
         },
         {
           "command": "deplens.openPackage",
-          "when": "view == deplens.problems && (viewItem == package || viewItem == import)",
+          "when": "(view == deplens.problems || view == deplens.dependencies) && (viewItem == package || viewItem == import)",
           "group": "inline"
         }
       ],
@@ -248,7 +272,16 @@
         "id": "deplens.mcp",
         "label": "deplens"
       }
-    ]
+    ],
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "deplens",
+          "title": "deplens",
+          "icon": "media/deplens.svg"
+        }
+      ]
+    }
   },
   "scripts": {
     "typecheck": "tsc",
