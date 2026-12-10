@@ -237,7 +237,7 @@
             "browser"
           ],
           "enumDescriptions": [
-            "In an editor tab, next to your code. Needs deplens 0.3.0 or newer; older versions open the browser.",
+            "In an editor tab, next to your code. Needs deplens 0.3.0 or newer and the desktop app; otherwise the browser opens.",
             "In your web browser."
           ],
           "default": "editor",

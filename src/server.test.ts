@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { packageDetail, snapshot } from './client.ts'
 import { groupProblems } from './problems.ts'
-import { EmbedUnsupported, parseSession, startServer } from './server.ts'
+import { parseSession, startCompatible, startServer, UnsupportedFlag } from './server.ts'
 import { whyChains } from './why.ts'
 
 const token = 'ab'.repeat(32)
@@ -112,5 +112,40 @@ test('finds the problems of a real deplens', { skip: !bin || !fixture }, async (
 
 test('says when deplens cannot be shown in the editor', async () => {
   const { server } = fake(`console.error('flag provided but not defined: -embed'); process.exit(2)`)
-  await assert.rejects(server.ready, EmbedUnsupported)
+  await assert.rejects(server.ready, (error) => error instanceof UnsupportedFlag && error.flag === '-embed')
+})
+
+/** A fake deplens that, like an older one, refuses the flags in unknown. */
+function older(unknown: string[], optional: string[][], fixed: string[] = []) {
+  const dropped: string[] = []
+  const script = `const bad = process.argv.slice(1).find((a) => ${JSON.stringify(unknown)}.includes(a));
+    if (bad) { console.error('flag provided but not defined: ' + bad); console.error('Usage of ui:'); process.exitCode = 2 }
+    else { ${announce}; ${forever} }`
+  const server = startCompatible({
+    command: process.execPath,
+    args: ['-e', script, '--', ...fixed],
+    optional,
+    onDropped: (flag) => dropped.push(flag),
+    cwd: process.cwd(),
+    log: () => {},
+    onExit: () => {},
+  })
+  return { server, dropped }
+}
+
+test('leaves out the flags an older deplens does not know, for every caller at once', async () => {
+  const { server, dropped } = older(['-embed', '-new'], [['-embed'], ['-new', 'x'], ['-known']])
+  const [first, second] = await Promise.all([server.ready, server.ready])
+  assert.deepEqual(first, { origin: session.url, token })
+  assert.equal(second, first)
+  assert.deepEqual(dropped, ['-embed', '-new'])
+  assert.deepEqual(['-embed', '-new', '-known'].map(server.has), [false, false, true])
+  await server.stop()
+})
+
+test('does not retry for a flag it cannot leave out', async () => {
+  const { server, dropped } = older(['-dir'], [['-embed']], ['-dir', '.'])
+  // Stopped even when the assertion fails, so a failure does not hang the tests.
+  await assert.rejects(server.ready, UnsupportedFlag).finally(server.stop)
+  assert.deepEqual(dropped, [])
 })

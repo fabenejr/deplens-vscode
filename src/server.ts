@@ -26,10 +26,13 @@ export interface RunningServer {
 
 const TOO_OLD = 'This deplens is too old for the extension; version 0.2.0 or newer is needed.'
 
-/** deplens before 0.3.0 cannot be shown in the editor; start it again without -embed. */
-export class EmbedUnsupported extends Error {
-  constructor() {
-    super('This deplens cannot show the dashboard in the editor; version 0.3.0 or newer is needed.')
+/** deplens does not know a flag, so it is older than the flag. */
+export class UnsupportedFlag extends Error {
+  readonly flag: string
+
+  constructor(flag: string) {
+    super(`This deplens does not know ${flag}; a newer version is needed.`)
+    this.flag = flag
   }
 }
 
@@ -71,7 +74,7 @@ export function startServer({ command, args, cwd, log, onExit, timeoutMs = 120_0
     let answered = false
     let lastError = ''
     let tooOld = false
-    let noEmbed = false
+    let unknownFlag: string | undefined
     const fail = (error: Error) => {
       clearTimeout(timer)
       reject(error)
@@ -94,7 +97,7 @@ export function startServer({ command, args, cwd, log, onExit, timeoutMs = 120_0
     forEachLine(child.stderr, (line) => {
       lastError = line
       if (line.includes('flag provided but not defined: -json')) tooOld = true
-      if (line.includes('flag provided but not defined: -embed')) noEmbed = true
+      unknownFlag ??= /flag provided but not defined: (-[\w-]+)/.exec(line)?.[1]
       log(redact(line))
     })
 
@@ -105,8 +108,9 @@ export function startServer({ command, args, cwd, log, onExit, timeoutMs = 120_0
     child.once('close', (code) => {
       clearTimeout(timer)
       if (!started) {
-        if (noEmbed) reject(new EmbedUnsupported())
-        else reject(new Error(tooOld ? TOO_OLD : redact(lastError) || `deplens exited with code ${code} before it was ready.`))
+        if (tooOld) reject(new Error(TOO_OLD))
+        else if (unknownFlag) reject(new UnsupportedFlag(unknownFlag))
+        else reject(new Error(redact(lastError) || `deplens exited with code ${code} before it was ready.`))
       } else if (!stopping) onExit(code)
     })
   })
@@ -117,6 +121,52 @@ export function startServer({ command, args, cwd, log, onExit, timeoutMs = 120_0
       stopping = true
       child.kill()
       await closed
+    },
+  }
+}
+
+export interface CompatibleOptions extends StartOptions {
+  /** Flags, each followed by its value, that an older deplens may not know. */
+  optional: string[][]
+  /** Called for each flag left out because deplens does not know it. */
+  onDropped: (flag: string) => void
+}
+
+export interface CompatibleServer extends RunningServer {
+  /** Whether deplens runs with this optional flag; final once ready resolves. */
+  has: (flag: string) => boolean
+}
+
+/**
+ * Starts deplens, and starts it again without each optional flag it does not
+ * know. `ready` covers every attempt, so all callers can wait for it.
+ */
+export function startCompatible({ args, optional, onDropped, ...options }: CompatibleOptions): CompatibleServer {
+  let flags = optional
+  let stopped = false
+  const launch = () => startServer({ ...options, args: [...args, ...flags.flat()] })
+  let server = launch()
+  const has = (flag: string) => flags.some(([name]) => name === flag)
+
+  const connect = async () => {
+    for (;;) {
+      try {
+        return await server.ready
+      } catch (error) {
+        if (stopped || !(error instanceof UnsupportedFlag) || !has(error.flag)) throw error
+        flags = flags.filter(([name]) => name !== error.flag)
+        onDropped(error.flag)
+        server = launch()
+      }
+    }
+  }
+
+  return {
+    ready: connect(),
+    has,
+    stop: () => {
+      stopped = true
+      return server.stop()
     },
   }
 }
