@@ -1,9 +1,11 @@
 import * as vscode from 'vscode'
-import { aiLaunch, checkBaseUrl, PROVIDERS, providerSpec, secretKey, type AISettings, type Launch } from './ai.ts'
+import { aiLaunch, checkBaseUrl, openKey, PROVIDERS, providerSpec, sealKey, secretKey, type AISettings, type Launch } from './ai.ts'
 
 /** The AI settings of the editor; the keys are in its secret storage, never in settings. */
 export class AIConfig {
   private readonly secrets: vscode.SecretStorage
+  // Commands that are changing the settings; they restart deplens themselves.
+  private editing = 0
 
   constructor(secrets: vscode.SecretStorage) {
     this.secrets = secrets
@@ -21,24 +23,52 @@ export class AIConfig {
   /** What deplens is started with. */
   async launch(): Promise<Launch> {
     const settings = this.settings()
-    const key = settings.provider ? await this.secrets.get(secretKey(settings.provider)) : undefined
-    return aiLaunch(settings, key)
+    const provider = settings.provider.trim()
+    const stored = provider ? await this.secrets.get(secretKey(provider)) : undefined
+    const key = openKey(provider, stored, settings.baseUrl)
+    const launch = aiLaunch(settings, key)
+    if (stored && !key && !launch.warning) {
+      launch.warning = 'The saved key is for another server. Run "deplens: Set AI API Key…" for this one.'
+    }
+    return launch
   }
 
-  /** Fires when a setting or a key that deplens is started with changes. */
+  /** Fires once after the settings or the key deplens is started with change by hand or in another window. */
   onDidChange(listener: () => void): vscode.Disposable {
+    let timer: NodeJS.Timeout | undefined
+    // One change writes several settings.
+    const changed = () => {
+      clearTimeout(timer)
+      timer = setTimeout(() => {
+        if (this.editing === 0) listener()
+      }, 500)
+    }
     return vscode.Disposable.from(
+      { dispose: () => clearTimeout(timer) },
       vscode.workspace.onDidChangeConfiguration((event) => {
-        if (event.affectsConfiguration('deplens.ai')) listener()
+        if (event.affectsConfiguration('deplens.ai')) changed()
       }),
       this.secrets.onDidChange((event) => {
-        if (event.key === secretKey(this.settings().provider)) listener()
+        if (event.key === secretKey(this.settings().provider)) changed()
       }),
     )
   }
 
+  private async edit<T>(run: () => Promise<T>): Promise<T> {
+    this.editing++
+    try {
+      return await run()
+    } finally {
+      this.editing--
+    }
+  }
+
   /** Walks through provider, model, server and key. Returns false when cancelled. */
-  async configure(): Promise<boolean> {
+  configure(): Promise<boolean> {
+    return this.edit(() => this.walkThrough())
+  }
+
+  private async walkThrough(): Promise<boolean> {
     const current = this.settings()
     const picked = await vscode.window.showQuickPick(
       [
@@ -79,7 +109,8 @@ export class AIConfig {
         title: `deplens: ${spec.label} server`,
         prompt: spec.id === 'ollama' ? 'Leave empty for http://127.0.0.1:11434/v1.' : 'The address of the OpenAI-compatible API, such as https://llm.example.com/v1.',
         value: spec.id === current.provider ? current.baseUrl : '',
-        validateInput: checkBaseUrl,
+        validateInput: (value) =>
+          spec.keyEnv && !value.trim() ? 'Enter the address of the server.' : checkBaseUrl(value, spec.id),
       })
       if (baseUrl === undefined) return false
     }
@@ -88,7 +119,9 @@ export class AIConfig {
     await config.update('model', model.trim() || undefined, global)
     await config.update('baseUrl', baseUrl.trim() || undefined, global)
 
-    if (spec.keyEnv && !(await this.secrets.get(secretKey(spec.id)))) await this.setKey(spec.id)
+    const stored = await this.secrets.get(secretKey(spec.id))
+    // A key of another server does not count: ask for the one of this server.
+    if (spec.keyEnv && !openKey(spec.id, stored, baseUrl)) await this.setKey(spec.id)
     if (spec.browserLogin) {
       void vscode.window.showInformationMessage(
         `Sign in to ${spec.label.replace(/ \(.*/, '')} from AI settings in the deplens dashboard.`,
@@ -98,10 +131,23 @@ export class AIConfig {
   }
 
   /** Asks for the key of provider, or of the configured one. */
-  async setKey(provider?: string): Promise<boolean> {
+  setKey(provider?: string): Promise<boolean> {
+    return this.edit(() => this.askKey(provider))
+  }
+
+  private async askKey(provider?: string): Promise<boolean> {
     const id = provider ?? (await this.pickKeyProvider('Set the API key of which provider?'))
     const spec = id ? providerSpec(id) : undefined
     if (!spec?.keyEnv) return false
+    const current = this.settings()
+    // The server in the settings is that of the configured provider.
+    const baseUrl = current.provider === spec.id ? current.baseUrl : ''
+    if (sealKey(spec.id, '', baseUrl) === undefined) {
+      void vscode.window.showWarningMessage(
+        `deplens: run "Configure AI Provider…" to give the server of ${spec.label} first; its key is saved for that server.`,
+      )
+      return false
+    }
     const key = await vscode.window.showInputBox({
       title: `deplens: ${spec.label} API key`,
       prompt: `Kept in the editor's secret storage and given to deplens as ${spec.keyEnv}.${spec.keyUrl ? ` Create one at ${spec.keyUrl}` : ''}`,
@@ -110,7 +156,9 @@ export class AIConfig {
       validateInput: (value) => (/\s/.test(value.trim()) ? 'A key has no spaces.' : undefined),
     })
     if (!key?.trim()) return false
-    await this.secrets.store(secretKey(spec.id), key.trim())
+    const sealed = sealKey(spec.id, key.trim(), baseUrl)
+    if (sealed === undefined) return false
+    await this.secrets.store(secretKey(spec.id), sealed)
     void vscode.window.showInformationMessage(`deplens: the ${spec.label} key is saved.`)
     return true
   }

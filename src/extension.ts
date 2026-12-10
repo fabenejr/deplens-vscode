@@ -1,4 +1,5 @@
 import * as vscode from 'vscode'
+import { sameLaunch, type Launch } from './ai.ts'
 import { AIConfig } from './aisettings.ts'
 import { Annotations, type Model } from './annotations.ts'
 import type { PackageDetail } from './api-types.ts'
@@ -11,15 +12,15 @@ import { DependencyTree } from './depstree.ts'
 import { hasLockfile, LOCKFILES, registerMcp } from './mcp.ts'
 import { menuItems, statusText, statusTooltip, TOOLTIP_COMMANDS, type Count, type ServerState } from './menu.ts'
 import { groupProblems, type Problem } from './problems.ts'
-import { EmbedUnsupported, startServer, type RunningServer, type Session } from './server.ts'
+import { startCompatible, type CompatibleServer, type Session } from './server.ts'
 import { diagnostics, openLocation, ProblemTree } from './views.ts'
 
 interface Active {
   folder: vscode.WorkspaceFolder
-  server: RunningServer
+  server: CompatibleServer
   watcher: vscode.FileSystemWatcher
-  /** The server lets the editor show its dashboard in a panel. */
-  embed: boolean
+  /** The AI settings it was started with. */
+  ai: Launch
 }
 
 let active: Active | undefined
@@ -97,13 +98,7 @@ export function activate(context: vscode.ExtensionContext) {
       if ((await aiConfig.setKey(aiConfig.settings().provider || undefined)) && active) await restart(context)
     }),
     command('deplens.ai.clearKey', () => aiConfig.clearKey()),
-    aiConfig.onDidChange(() => {
-      if (!active) return
-      void vscode.window
-        .showInformationMessage('deplens: restart to use the new AI settings?', 'Restart')
-        .then((choice) => choice && restart(context))
-        .then(undefined, report)
-    }),
+    aiConfig.onDidChange(() => void offerRestart(context).catch(report)),
     command('deplens.openDashboardInBrowser', async () => {
       const session = await start(context)
       if (session) await openDashboard(session, undefined, 'browser')
@@ -158,43 +153,39 @@ async function start(context: vscode.ExtensionContext, folder?: vscode.Workspace
   // Another command may have started one while the key was read.
   if (active) return (active as Active).server.ready
   if (ai.args.length > 0) output.appendLine(`AI provider from the editor settings: ${ai.args.join(' ')}`)
-  const launch = (embed: boolean) =>
-    startServer({
-      command: binary,
-      args: ['ui', '-no-open', '-json', ...(embed ? ['-embed'] : []), ...ai.args, '-dir', folder.uri.fsPath],
-      cwd: folder.uri.fsPath,
-      env: ai.env,
-      log: (line) => output.appendLine(line),
-      onExit: (code) => {
-        reset()
-        report(new Error(`The deplens server stopped (exit code ${code}).`))
-      },
-    })
-  const server = launch(true)
+  if (ai.warning) {
+    output.appendLine(ai.warning)
+    void vscode.window.showWarningMessage(`deplens: ${ai.warning}`)
+  }
+  // `ready` also covers the retry for an older deplens, so every caller can await it.
+  const server = startCompatible({
+    command: binary,
+    args: ['ui', '-no-open', '-json', ...ai.args, '-dir', folder.uri.fsPath],
+    // -embed lets the editor show the dashboard in a panel.
+    optional: [['-embed']],
+    onDropped: (flag) => output.appendLine(`This deplens does not know ${flag}. The dashboard opens in the browser.`),
+    cwd: folder.uri.fsPath,
+    env: ai.env,
+    log: (line) => output.appendLine(line),
+    onExit: (code) => {
+      reset()
+      report(new Error(`The deplens server stopped (exit code ${code}).`))
+    },
+  })
   const watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(folder, `{${LOCKFILES.join(',')}}`))
   watcher.onDidChange(scheduleRefresh)
   watcher.onDidCreate(scheduleRefresh)
   watcher.onDidDelete(scheduleRefresh)
-  const current: Active = { folder, server, watcher, embed: true }
+  const current: Active = { folder, server, watcher, ai }
   active = current
   setStatus('starting')
 
   try {
-    let session: Session
-    try {
-      session = await server.ready
-    } catch (error) {
-      if (!(error instanceof EmbedUnsupported) || active !== current) throw error
-      // An older deplens: its dashboard opens in the browser only.
-      output.appendLine(`${error.message} The dashboard opens in the browser.`)
-      current.server = launch(false)
-      current.embed = false
-      session = await current.server.ready
-    }
+    const session = await server.ready
     if (active === current) {
       setStatus('running')
       void refresh().catch(report)
-      if (current.embed) void dashboard.update(session)
+      if (server.has('-embed')) void dashboard.update(session)
       else dashboard.close()
     }
     return session
@@ -204,6 +195,16 @@ async function start(context: vscode.ExtensionContext, folder?: vscode.Workspace
     reset()
     throw error
   }
+}
+
+/** Offers a restart when the running server does not have the current AI settings. */
+async function offerRestart(context: vscode.ExtensionContext): Promise<void> {
+  const current = active
+  if (!current) return
+  const ai = await aiConfig.launch()
+  if (active !== current || sameLaunch(ai, current.ai)) return
+  const choice = await vscode.window.showInformationMessage('deplens: restart to use the new AI settings?', 'Restart')
+  if (choice) await restart(context)
 }
 
 async function restart(context: vscode.ExtensionContext): Promise<void> {
@@ -320,10 +321,17 @@ async function pickFolder(): Promise<vscode.WorkspaceFolder | undefined> {
   return vscode.window.showWorkspaceFolderPick({ placeHolder: 'Folder for deplens to analyze' })
 }
 
-/** Opens the dashboard in an editor tab, or in the browser when asked or when deplens cannot be framed. */
+/**
+ * Opens the dashboard in an editor tab, or in the browser when asked or when it
+ * cannot be framed: an older deplens, or VS Code running in a browser, which
+ * deplens does not allow as a parent of its page.
+ */
 async function openDashboard(session: Session, packageName?: string, where?: 'browser'): Promise<void> {
-  const inEditor = where !== 'browser' && vscode.workspace.getConfiguration('deplens').get<string>('dashboard.openIn', 'editor') === 'editor'
-  if (inEditor && active?.embed) return dashboard.show(session, packageName)
+  const inEditor =
+    where !== 'browser' &&
+    vscode.env.uiKind === vscode.UIKind.Desktop &&
+    vscode.workspace.getConfiguration('deplens').get<string>('dashboard.openIn', 'editor') === 'editor'
+  if (inEditor && active?.server.has('-embed')) return dashboard.show(session, packageName)
   // Forwards the port when the extension runs on a remote machine.
   await openUrl(await externalUrl(session, packageName))
 }

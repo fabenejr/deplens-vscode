@@ -255,7 +255,7 @@
             "browser"
           ],
           "enumDescriptions": [
-            "In an editor tab, next to your code. Needs deplens 0.3.0 or newer; older versions open the browser.",
+            "In an editor tab, next to your code. Needs deplens 0.3.0 or newer and the desktop app; otherwise the browser opens.",
             "In your web browser."
           ],
           "default": "editor",
@@ -301,9 +301,9 @@
         "deplens.ai.model": {
           "type": "string",
           "default": "",
-          "scope": "window",
+          "scope": "machine",
           "order": 21,
-          "markdownDescription": "Model of `#deplens.ai.provider#`. Empty: the provider's default model."
+          "markdownDescription": "Model of `#deplens.ai.provider#`. Empty: the provider's default model. Cannot be set by a workspace."
         },
         "deplens.ai.baseUrl": {
           "type": "string",
@@ -311,7 +311,7 @@
           "scope": "machine",
           "order": 22,
           "format": "uri",
-          "markdownDescription": "Server of the `ollama` or `compatible` provider, such as `https://llm.example.com/v1`. Cannot be set by a workspace, so a repository cannot send your key elsewhere."
+          "markdownDescription": "Server of the `ollama` or `compatible` provider, such as `https://llm.example.com/v1`. Needed by `compatible`, whose key is only sent to the server it was saved for; use https unless the server is on this machine. Cannot be set by a workspace, so a repository cannot send your key elsewhere."
         }
       }
     },
