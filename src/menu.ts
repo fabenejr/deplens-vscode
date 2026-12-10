@@ -46,6 +46,7 @@ export function menuItems(state: MenuState): MenuItem[] {
     add('deplens.stop', 'debug-stop', 'Stop deplens', 'Stop the server for this window')
   }
   add('deplens.showOutput', 'output', 'Show Output', 'The server log')
+  add('deplens.ai.configure', 'sparkle', 'Configure AI Provider…', 'The provider, model and key used to explain upgrades')
   add('deplens.openSettings', 'gear', 'Open Settings', 'Configure deplens')
   add('deplens.openWalkthrough', 'book', 'Get Started', 'A short tour of what deplens does')
   return items

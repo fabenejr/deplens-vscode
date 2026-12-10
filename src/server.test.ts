@@ -114,3 +114,16 @@ test('says when deplens cannot be shown in the editor', async () => {
   const { server } = fake(`console.error('flag provided but not defined: -embed'); process.exit(2)`)
   await assert.rejects(server.ready, EmbedUnsupported)
 })
+
+test('gives deplens the extra environment and nothing of it to the log', async () => {
+  const server = startServer({
+    command: process.execPath,
+    args: ['-e', `if (process.env.DEPLENS_TEST_KEY !== 'sk-secret') process.exit(3); ${announce}; ${forever}`],
+    cwd: process.cwd(),
+    env: { DEPLENS_TEST_KEY: 'sk-secret' },
+    log: (line) => assert.ok(!line.includes('sk-secret')),
+    onExit: () => {},
+  })
+  assert.deepEqual(await server.ready, { origin: session.url, token })
+  await server.stop()
+})

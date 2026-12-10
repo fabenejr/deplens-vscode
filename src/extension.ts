@@ -1,4 +1,5 @@
 import * as vscode from 'vscode'
+import { AIConfig } from './aisettings.ts'
 import { Annotations, type Model } from './annotations.ts'
 import type { PackageDetail } from './api-types.ts'
 import { findBinary } from './binary.ts'
@@ -28,6 +29,7 @@ let problems: vscode.DiagnosticCollection
 let view: vscode.TreeView<unknown>
 let changes: Changes
 let dashboard: DashboardPanel
+let aiConfig: AIConfig
 let state: ServerState = 'stopped'
 let noPlan = false
 // The problems last shown, per group, for the status bar.
@@ -46,6 +48,7 @@ export function activate(context: vscode.ExtensionContext) {
   status.name = 'deplens'
   problems = vscode.languages.createDiagnosticCollection('deplens')
   view = vscode.window.createTreeView('deplens.problems', { treeDataProvider: tree })
+  aiConfig = new AIConfig(context.secrets)
   dashboard = new DashboardPanel(context.extensionUri, () => {
     void start(context)
       .then((session) => session && openDashboard(session))
@@ -81,15 +84,25 @@ export function activate(context: vscode.ExtensionContext) {
     vscode.window.registerTreeDataProvider('deplens.dependencies', dependencyTree),
     command('deplens.start', () => start(context)),
     command('deplens.stop', stop),
-    command('deplens.restart', async () => {
-      const folder = active?.folder
-      await stop()
-      await start(context, folder)
-    }),
+    command('deplens.restart', () => restart(context)),
     command('deplens.refresh', refresh),
     command('deplens.openDashboard', async () => {
       const session = await start(context)
       if (session) await openDashboard(session)
+    }),
+    command('deplens.ai.configure', async () => {
+      if ((await aiConfig.configure()) && active) await restart(context)
+    }),
+    command('deplens.ai.setKey', async () => {
+      if ((await aiConfig.setKey(aiConfig.settings().provider || undefined)) && active) await restart(context)
+    }),
+    command('deplens.ai.clearKey', () => aiConfig.clearKey()),
+    aiConfig.onDidChange(() => {
+      if (!active) return
+      void vscode.window
+        .showInformationMessage('deplens: restart to use the new AI settings?', 'Restart')
+        .then((choice) => choice && restart(context))
+        .then(undefined, report)
     }),
     command('deplens.openDashboardInBrowser', async () => {
       const session = await start(context)
@@ -140,11 +153,17 @@ async function start(context: vscode.ExtensionContext, folder?: vscode.Workspace
   const binary = binaryPath(context)
   output.appendLine(`Starting ${binary} for ${folder.uri.fsPath}`)
 
+  // The AI provider and key set in the editor, if any; the key goes in the environment only.
+  const ai = await aiConfig.launch()
+  // Another command may have started one while the key was read.
+  if (active) return (active as Active).server.ready
+  if (ai.args.length > 0) output.appendLine(`AI provider from the editor settings: ${ai.args.join(' ')}`)
   const launch = (embed: boolean) =>
     startServer({
       command: binary,
-      args: ['ui', '-no-open', '-json', ...(embed ? ['-embed'] : []), '-dir', folder.uri.fsPath],
+      args: ['ui', '-no-open', '-json', ...(embed ? ['-embed'] : []), ...ai.args, '-dir', folder.uri.fsPath],
       cwd: folder.uri.fsPath,
+      env: ai.env,
       log: (line) => output.appendLine(line),
       onExit: (code) => {
         reset()
@@ -185,6 +204,12 @@ async function start(context: vscode.ExtensionContext, folder?: vscode.Workspace
     reset()
     throw error
   }
+}
+
+async function restart(context: vscode.ExtensionContext): Promise<void> {
+  const folder = active?.folder
+  await stop()
+  await start(context, folder)
 }
 
 function binaryPath(context: vscode.ExtensionContext): string {
