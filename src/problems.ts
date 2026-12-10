@@ -1,3 +1,4 @@
+import type { PlanRequest, VulnerabilityReport, VulnerableItem } from './api-types.ts'
 import type { Snapshot } from './client.ts'
 
 export interface Location {
@@ -18,7 +19,17 @@ export interface Problem {
   severity: 'warning' | 'information'
   locations: Location[]
   /** The change to offer first; false when there is none to plan. */
-  change?: 'align' | false
+  change?: 'align' | 'update' | false
+  /** Ready-made plans to offer before the other changes, best first. */
+  plans?: SuggestedPlan[]
+  /** The advisory a diagnostic links to. */
+  link?: { id: string; url: string }
+}
+
+export interface SuggestedPlan {
+  label: string
+  detail: string
+  request: PlanRequest
 }
 
 export interface Group {
@@ -27,7 +38,7 @@ export interface Group {
 }
 
 /** Turns what the API answered into what the editor shows. */
-export function groupProblems({ overview, drift, duplicates, peers, deprecated, undeclared }: Snapshot): Group[] {
+export function groupProblems({ overview, drift, duplicates, peers, deprecated, undeclared, vulnerabilities }: Snapshot): Group[] {
   // Only package.json declarations can be located so far.
   const manifests = new Map<string, string>()
   if (overview.ecosystem.manifest === 'package.json') {
@@ -43,6 +54,10 @@ export function groupProblems({ overview, drift, duplicates, peers, deprecated, 
     })
 
   const groups: Group[] = [
+    {
+      title: 'Vulnerable packages',
+      problems: (vulnerabilities?.items ?? []).map((item) => vulnerable(item, declaredIn, overview.capabilities.operations.includes('update'))),
+    },
     {
       title: 'Version drift',
       problems: drift.map((item) => ({
@@ -112,4 +127,69 @@ export function groupProblems({ overview, drift, duplicates, peers, deprecated, 
     },
   ]
   return groups.filter((group) => group.problems.length > 0)
+}
+
+const SEVERE = new Set(['critical', 'high'])
+
+/** One vulnerable installed version: marked where it, or what brings it in, is declared. */
+function vulnerable(
+  item: VulnerableItem,
+  declaredIn: (workspaces: string[], dependency: string, message: string) => Location[],
+  canUpdate: boolean,
+): Problem {
+  const label = `${item.name}@${item.version}`
+  const ids = item.advisories.map((a) => a.aliases.find((x) => x.startsWith('CVE-')) ?? a.id)
+  const fix = item.fixed ? (item.fixesAll ? `fixed in ${item.fixed}` : `${item.fixed} fixes some, not all`) : 'no fixed version known'
+  const summary = `${label} has ${item.advisories.length === 1 ? 'a known vulnerability' : `${item.advisories.length} known vulnerabilities`} (${item.severity}: ${ids.slice(0, 3).join(', ')}${ids.length > 3 ? ', …' : ''}); ${fix}.`
+  const detail = [
+    ...item.advisories.map((a) => {
+      const aliases = a.aliases.length > 0 ? ` (${a.aliases.join(', ')})` : ''
+      return `${a.severity} ${a.id}${aliases}: ${a.summary}${a.fixed ? ` Fixed in ${a.fixed}.` : ''}`
+    }),
+    `Used by ${item.workspaces.join(', ') || 'no workspace'}.`,
+    ...(item.direct || item.via.length === 0 ? [] : [`Brought in by ${item.via.join(', ')}.`]),
+  ].join('\n')
+
+  const plans: SuggestedPlan[] = []
+  if (item.fix) {
+    plans.push({ label: `Update ${item.name} to ${item.fix.spec ?? 'the fixed version'}`, detail: `The first version without these advisories: ${fix}`, request: item.fix })
+  }
+  if (!item.direct && canUpdate) {
+    for (const via of item.via) {
+      plans.push({ label: `Update ${via} to its latest version`, detail: `${via} brings in ${label}`, request: { kind: 'update', package: via } })
+    }
+  }
+  const locations = item.direct
+    ? declaredIn(item.workspaces, item.name, summary)
+    : item.via.flatMap((via) => declaredIn(item.workspaces, via, `${via} brings in ${summary}`))
+  const worst = item.advisories[0]
+  return {
+    title: item.name,
+    description: `${item.version} · ${item.severity}${item.fixed ? ` · fixed in ${item.fixed}` : ''}`,
+    detail,
+    packageName: item.name,
+    severity: SEVERE.has(item.severity) ? 'warning' : 'information',
+    locations,
+    change: plans.length > 0 ? 'update' : false,
+    plans,
+    link: worst ? { id: worst.aliases.find((x) => x.startsWith('CVE-')) ?? worst.id, url: worst.url } : undefined,
+  }
+}
+
+/** Says when vulnerabilities could not be checked, so no news is not read as good news. */
+export function vulnerabilityNotice(report: VulnerabilityReport | undefined): string | undefined {
+  if (!report) return undefined
+  const from = report.source === 'snyk' ? 'Snyk' : 'OSV.dev'
+  switch (report.status) {
+    case 'checking':
+      return `Checking ${from} for known vulnerabilities…`
+    case 'offline':
+      return `Vulnerabilities not checked: ${from} could not be reached.`
+    case 'error':
+      return `Vulnerabilities not checked: ${report.error ?? 'the check failed'}.`
+    case 'partial':
+      return `${report.unchecked} package versions were not checked for vulnerabilities.`
+    default:
+      return undefined
+  }
 }

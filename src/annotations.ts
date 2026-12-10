@@ -1,6 +1,6 @@
 import { isAbsolute, relative, sep } from 'node:path'
 import * as vscode from 'vscode'
-import type { PackageDetail } from './api-types.ts'
+import type { PackageDetail, VulnerableItem } from './api-types.ts'
 import { packageDetail } from './client.ts'
 import { annotation, importedPackage, type Dependency, type Workspace } from './deps.ts'
 import { declarations, sections } from './manifest.ts'
@@ -16,6 +16,8 @@ export interface Model {
   workspaces: Workspace[]
   /** The direct dependencies, by package name. */
   details: Map<string, PackageDetail>
+  /** Installed versions with known vulnerabilities. */
+  vulnerable: VulnerableItem[]
 }
 
 const SOURCES = ['javascript', 'javascriptreact', 'typescript', 'typescriptreact', 'vue', 'svelte']
@@ -109,7 +111,7 @@ export class Annotations implements vscode.CodeLensProvider, vscode.HoverProvide
     } catch {
       return undefined // Not installed, or deplens is stopping.
     }
-    return new vscode.Hover(card(detail, dependency), line.range)
+    return new vscode.Hover(card(detail, dependency, model.vulnerable), line.range)
   }
 
   private paint(): void {
@@ -182,7 +184,7 @@ function after(line: vscode.TextLine, text: string, warning: boolean): vscode.De
 }
 
 /** The hover of a dependency, with what can be done about it. */
-function card(detail: PackageDetail, dependency?: Dependency): vscode.MarkdownString {
+function card(detail: PackageDetail, dependency?: Dependency, vulnerable: VulnerableItem[] = []): vscode.MarkdownString {
   const text = new vscode.MarkdownString('', true)
   // Only these two links run; the rest of the text comes from the lockfile.
   text.isTrusted = { enabledCommands: ['deplens.planChange', 'deplens.openPackage'] }
@@ -196,6 +198,16 @@ function card(detail: PackageDetail, dependency?: Dependency): vscode.MarkdownSt
       text.appendMarkdown('\n\n')
     }
   }
+  // Advisory texts come from OSV.dev or Snyk: shown as text, never as markdown.
+  const versions = dependency ? [dependency.version] : detail.versions
+  for (const item of vulnerable.filter((v) => v.name === detail.name && versions.includes(v.version))) {
+    for (const a of item.advisories.slice(0, 5)) {
+      text.appendMarkdown('$(shield) ')
+      text.appendText(`${a.severity.toUpperCase()} ${[a.id, ...a.aliases].join(', ')}: ${a.summary}${a.fixed ? ` (fixed in ${a.fixed})` : ''}`)
+      text.appendMarkdown('\n\n')
+    }
+    if (item.advisories.length > 5) text.appendMarkdown(`and ${item.advisories.length - 5} more advisories.\n\n`)
+  }
   if (detail.deprecated) {
     text.appendText(`Deprecated: ${detail.deprecated}`)
     text.appendMarkdown('\n\n')
@@ -205,9 +217,10 @@ function card(detail: PackageDetail, dependency?: Dependency): vscode.MarkdownSt
   text.appendMarkdown('Why it is installed:')
   text.appendCodeblock(whyChains(detail).join('\n') || 'Nothing depends on it.', 'text')
 
-  const argument = encodeURIComponent(JSON.stringify([{ packageName: detail.name, change: dependency?.change }]))
+  const argument = encodeURIComponent(JSON.stringify([{ packageName: detail.name, change: dependency?.change, plans: dependency?.plans }]))
+  const fix = dependency?.plans?.[0]
   text.appendMarkdown(
-    `[$(git-compare) Plan a change](command:deplens.planChange?${argument}) &nbsp; ` +
+    `[$(${fix ? 'shield' : 'git-compare'}) ${fix ? 'Plan the fix' : 'Plan a change'}](command:deplens.planChange?${argument}) &nbsp; ` +
       `[$(link-external) Show in dashboard](command:deplens.openPackage?${argument})`,
   )
   return text

@@ -223,6 +223,22 @@
           "type": "boolean",
           "default": true,
           "description": "Say what the import on the current line resolves to."
+        },
+        "deplens.vulnerabilities.source": {
+          "type": "string",
+          "enum": [
+            "osv",
+            "snyk",
+            "off"
+          ],
+          "enumDescriptions": [
+            "OSV.dev: free, no account. Only package names and versions are sent.",
+            "Your own Snyk CLI, installed and signed in with `snyk auth`. It sends Snyk the dependency tree, not your code.",
+            "Do not look up known vulnerabilities."
+          ],
+          "default": "osv",
+          "scope": "machine",
+          "markdownDescription": "Where known vulnerabilities of installed packages come from. Changing it restarts deplens. Cannot be set by a workspace, so a repository cannot send your dependency list somewhere else."
         }
       }
     },

@@ -8,9 +8,9 @@ import { workspaces } from './deps.ts'
 import { DependencyTree } from './depstree.ts'
 import { hasLockfile, LOCKFILES, registerMcp } from './mcp.ts'
 import { menuItems, statusText, statusTooltip, TOOLTIP_COMMANDS, type Count, type ServerState } from './menu.ts'
-import { groupProblems, type Problem } from './problems.ts'
+import { groupProblems, vulnerabilityNotice, type Problem } from './problems.ts'
 import { startServer, type RunningServer, type Session } from './server.ts'
-import { diagnostics, openLocation, ProblemTree } from './views.ts'
+import { diagnostics, openLocation, problemOf, ProblemTree } from './views.ts'
 
 interface Active {
   folder: vscode.WorkspaceFolder
@@ -69,6 +69,19 @@ export function activate(context: vscode.ExtensionContext) {
     command('deplens.applyPlan', () => changes.apply()),
     command('deplens.discardPlan', async () => changes.clear()),
     annotations.register(),
+    vscode.languages.registerCodeActionsProvider(
+      { scheme: 'file', pattern: '**/package.json' },
+      { provideCodeActions: (_document, _range, context) => quickFixes(context) },
+      { providedCodeActionKinds: [vscode.CodeActionKind.QuickFix] },
+    ),
+    vscode.workspace.onDidChangeConfiguration(async (event) => {
+      // The source is a flag of the server: start it again with the new one.
+      if (event.affectsConfiguration('deplens.vulnerabilities.source') && active) {
+        const folder = active.folder
+        await stop()
+        await start(context, folder).catch(report)
+      }
+    }),
     vscode.window.registerTreeDataProvider('deplens.dependencies', dependencyTree),
     command('deplens.start', () => start(context)),
     command('deplens.stop', stop),
@@ -129,7 +142,7 @@ async function start(context: vscode.ExtensionContext, folder?: vscode.Workspace
 
   const server = startServer({
     command: binary,
-    args: ['ui', '-no-open', '-json', '-dir', folder.uri.fsPath],
+    args: ['ui', '-no-open', '-json', ...vulnSourceArgs(), '-dir', folder.uri.fsPath],
     cwd: folder.uri.fsPath,
     log: (line) => output.appendLine(line),
     onExit: (code) => {
@@ -138,9 +151,9 @@ async function start(context: vscode.ExtensionContext, folder?: vscode.Workspace
     },
   })
   const watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(folder, `{${LOCKFILES.join(',')}}`))
-  watcher.onDidChange(scheduleRefresh)
-  watcher.onDidCreate(scheduleRefresh)
-  watcher.onDidDelete(scheduleRefresh)
+  watcher.onDidChange(() => scheduleRefresh())
+  watcher.onDidCreate(() => scheduleRefresh())
+  watcher.onDidDelete(() => scheduleRefresh())
   const current: Active = { folder, server, watcher }
   active = current
   setStatus('starting')
@@ -158,6 +171,29 @@ async function start(context: vscode.ExtensionContext, folder?: vscode.Workspace
     reset()
     throw error
   }
+}
+
+/** -vuln-source, left out for the default so a deplens older than the flag still starts. */
+function vulnSourceArgs(): string[] {
+  const source = vscode.workspace.getConfiguration('deplens').get<string>('vulnerabilities.source', 'osv')
+  return ['snyk', 'off'].includes(source) ? ['-vuln-source', source] : []
+}
+
+/** "Plan a Change" on a deplens diagnostic, with the fix first when there is one. */
+function quickFixes(context: vscode.CodeActionContext): vscode.CodeAction[] {
+  if (noPlan || state !== 'running') return []
+  const actions: vscode.CodeAction[] = []
+  for (const diagnostic of context.diagnostics) {
+    const problem = problemOf.get(diagnostic)
+    if (!problem || problem.change === false) continue
+    const fix = problem.plans?.[0]
+    const action = new vscode.CodeAction(fix ? `deplens: ${fix.label}…` : `deplens: Plan a change to ${problem.packageName}…`, vscode.CodeActionKind.QuickFix)
+    action.diagnostics = [diagnostic]
+    action.isPreferred = Boolean(fix)
+    action.command = { command: 'deplens.planChange', title: action.title, arguments: [problem] }
+    actions.push(action)
+  }
+  return actions
 }
 
 function binaryPath(context: vscode.ExtensionContext): string {
@@ -195,10 +231,10 @@ function reset(): void {
   setStatus('stopped')
 }
 
-function scheduleRefresh(): void {
+function scheduleRefresh(delay = 1000): void {
   // A package manager writes the lockfile more than once.
   clearTimeout(pending)
-  pending = setTimeout(() => void refresh().catch(report), 1000)
+  pending = setTimeout(() => void refresh().catch(report), delay)
 }
 
 /** Reads the problems again; deplens rereads a changed lockfile by itself. */
@@ -217,6 +253,7 @@ async function refresh(): Promise<void> {
       node: data.overview.ecosystem.manifest === 'package.json',
       workspaces: workspaces(data.overview, [...details.values()], groups),
       details,
+      vulnerable: data.vulnerabilities?.items ?? [],
     }
     return { data, groups, model, found: await diagnostics(current.folder.uri, groups) }
   }
@@ -242,11 +279,12 @@ async function refresh(): Promise<void> {
   const warnings = counts.reduce((sum, c) => sum + c.warnings, 0)
   setStatus('running')
   view.badge = warnings > 0 ? { value: warnings, tooltip: `${warnings} dependency warnings` } : undefined
+  const notice = vulnerabilityNotice(data.vulnerabilities)
   view.message = data.overview.reloadError
     ? `Showing the last lockfile that could be read: ${data.overview.reloadError}`
-    : groups.length === 0
-      ? 'No problems found.'
-      : undefined
+    : (notice ?? (groups.length === 0 ? 'No problems found.' : undefined))
+  // A long check answers "checking": ask again until it is done.
+  if (data.vulnerabilities?.status === 'checking') scheduleRefresh(10_000)
 }
 
 /** The detail of every direct dependency, a few requests at a time. */

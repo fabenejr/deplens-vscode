@@ -1,5 +1,5 @@
 import type { CodeRef, EdgeRef, Overview, PackageDetail } from './api-types.ts'
-import type { Group } from './problems.ts'
+import type { Group, Problem, SuggestedPlan } from './problems.ts'
 
 /** A dependency one workspace declares. */
 export interface Dependency {
@@ -15,7 +15,9 @@ export interface Dependency {
   notes: string[]
   warning: boolean
   /** The change to offer first. */
-  change?: 'align'
+  change?: Problem['change']
+  /** Ready-made plans, such as the update that fixes a vulnerability. */
+  plans?: SuggestedPlan[]
 }
 
 export interface Workspace {
@@ -58,10 +60,11 @@ export function workspaces(overview: Overview, details: PackageDetail[], groups:
               ? problem.packageName === detail.name
               : problem.locations.some((l) => l.file === workspace.manifest && l.dependency === key)
           if (!here) continue
-          const note = noteOf(group.title, problem.description)
+          const note = noteOf(group.title, problem, key)
           if (!dependency.notes.includes(note)) dependency.notes.push(note)
           if (problem.severity === 'warning') dependency.warning = true
           if (problem.change) dependency.change = problem.change
+          if (problem.plans?.length) dependency.plans = [...(dependency.plans ?? []), ...problem.plans]
         }
       }
       // Drift already says which versions there are.
@@ -77,7 +80,11 @@ export function workspaces(overview: Overview, details: PackageDetail[], groups:
   return result
 }
 
-function noteOf(group: string, description: string): string {
+function noteOf(group: string, { title, description }: Problem, key: string): string {
+  if (group === 'Vulnerable packages') {
+    const [version, severity] = description.split(' · ')
+    return title === key ? `vulnerable (${severity})` : `brings in vulnerable ${title}@${version} (${severity})`
+  }
   if (group === 'Version drift') return `drift: ${description}`
   // The range is long; the hover and the Problems view have it.
   if (group === 'Peer dependencies') return `unmet peer ${description.split(' ')[0]}`

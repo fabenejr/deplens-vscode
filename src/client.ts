@@ -13,6 +13,7 @@ import type {
   Plan,
   PlanRequest,
   UndeclaredItem,
+  VulnerabilityReport,
 } from './api-types.ts'
 import type { Session } from './server.ts'
 
@@ -23,6 +24,8 @@ export interface Snapshot {
   peers: PeerIssue[]
   deprecated: DeprecatedItem[]
   undeclared: UndeclaredItem[]
+  /** Absent when this deplens is older than the vulnerability check. */
+  vulnerabilities?: VulnerabilityReport
 }
 
 // Longer than the server takes to resolve a plan or to gather an explanation.
@@ -56,15 +59,17 @@ function post<T>(session: Session, path: string, body: object, cancel?: AbortSig
 }
 
 export async function snapshot(session: Session): Promise<Snapshot> {
-  const [overview, drift, duplicates, peers, deprecated, undeclared] = await Promise.all([
+  const [overview, drift, duplicates, peers, deprecated, undeclared, vulnerabilities] = await Promise.all([
     get<Overview>(session, 'overview'),
     get<DriftItem[]>(session, 'drift'),
     get<DuplicateItem[]>(session, 'duplicates'),
     get<PeerIssue[]>(session, 'peers'),
     get<DeprecatedItem[]>(session, 'deprecated'),
     get<UndeclaredItem[]>(session, 'undeclared'),
+    // deplens waits up to 20 s for a check that runs; an older one has no such endpoint.
+    get<VulnerabilityReport>(session, 'vulnerabilities').catch(() => undefined),
   ])
-  return { overview, drift, duplicates, peers, deprecated, undeclared }
+  return { overview, drift, duplicates, peers, deprecated, undeclared, vulnerabilities }
 }
 
 export function packageDetail(session: Session, name: string): Promise<PackageDetail> {
