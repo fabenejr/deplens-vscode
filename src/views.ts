@@ -1,10 +1,7 @@
 import { isAbsolute, relative, resolve, sep } from 'node:path'
 import * as vscode from 'vscode'
-import { packageDetail } from './client.ts'
 import { declarations } from './manifest.ts'
 import type { Group, Location, Problem } from './problems.ts'
-import type { Session } from './server.ts'
-import { whyChains } from './why.ts'
 
 type Item = Group | Problem
 
@@ -36,7 +33,7 @@ export class ProblemTree implements vscode.TreeDataProvider<Item> {
     // A plain string: the text comes from the lockfile and is not Markdown.
     node.tooltip = item.detail
     node.iconPath = new vscode.ThemeIcon(item.severity === 'warning' ? 'warning' : 'info')
-    node.contextValue = 'package'
+    node.contextValue = item.change === false ? 'import' : 'package'
     const location = item.locations[0]
     if (location && this.root) {
       node.command = { command: 'deplens.openLocation', title: 'Open', arguments: [this.root, location] }
@@ -46,7 +43,7 @@ export class ProblemTree implements vscode.TreeDataProvider<Item> {
 }
 
 /** The file of a location, or undefined when it would leave the repository. */
-function fileUri(root: vscode.Uri, file: string): vscode.Uri | undefined {
+export function fileUri(root: vscode.Uri, file: string): vscode.Uri | undefined {
   const target = resolve(root.fsPath, file)
   const inside = relative(root.fsPath, target)
   if (inside === '..' || inside.startsWith(`..${sep}`) || isAbsolute(inside)) return undefined
@@ -103,28 +100,4 @@ export async function diagnostics(root: vscode.Uri, groups: Group[]): Promise<[v
     ])
   }
   return result
-}
-
-/** Shows why a dependency of a package.json is installed. */
-export function whyHover(session: () => Promise<Session> | undefined): vscode.HoverProvider {
-  return {
-    async provideHover(document, position) {
-      const running = session()
-      if (!running) return undefined
-      const offset = document.offsetAt(position)
-      const found = declarations(document.getText()).find((d) => offset >= d.start && offset < d.end)
-      if (!found) return undefined
-      try {
-        const detail = await packageDetail(await running, found.name)
-        const text = new vscode.MarkdownString()
-        text.appendMarkdown('**deplens**: why it is installed')
-        text.appendCodeblock(whyChains(detail).join('\n') || 'Nothing depends on it.', 'text')
-        if (detail.deprecated) text.appendText(`Deprecated: ${detail.deprecated}`)
-        const range = new vscode.Range(document.positionAt(found.start), document.positionAt(found.end))
-        return new vscode.Hover(text, range)
-      } catch {
-        return undefined // Not installed, or deplens is stopping.
-      }
-    },
-  }
 }

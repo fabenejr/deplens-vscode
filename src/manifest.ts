@@ -36,3 +36,11 @@ function properties(object: Node | undefined): { key: Node; value: Node | undefi
     return key ? [{ key, value }] : []
   })
 }
+
+/** Each dependency section of a package.json, with its keys. */
+export function sections(text: string): { start: number; keys: string[] }[] {
+  return properties(parseTree(text))
+    .filter(({ key }) => SECTIONS.has(key.value as string))
+    .map(({ key, value }) => ({ start: key.offset, keys: properties(value).map((p) => p.key.value as string) }))
+    .filter(({ keys }) => keys.length > 0)
+}

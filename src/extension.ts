@@ -1,28 +1,31 @@
-import { existsSync } from 'node:fs'
-import { join } from 'node:path'
 import * as vscode from 'vscode'
+import { Annotations, type Model } from './annotations.ts'
+import type { PackageDetail } from './api-types.ts'
 import { findBinary } from './binary.ts'
-import { snapshot } from './client.ts'
+import { Changes } from './change.ts'
+import { installedPackages, packageDetail, snapshot } from './client.ts'
+import { workspaces } from './deps.ts'
+import { DependencyTree } from './depstree.ts'
+import { hasLockfile, LOCKFILES, registerMcp } from './mcp.ts'
 import { groupProblems, type Problem } from './problems.ts'
 import { startServer, type RunningServer, type Session } from './server.ts'
-import { diagnostics, openLocation, ProblemTree, whyHover } from './views.ts'
+import { diagnostics, openLocation, ProblemTree } from './views.ts'
 
 interface Active {
   folder: vscode.WorkspaceFolder
   server: RunningServer
   watcher: vscode.FileSystemWatcher
-  /** The manifest of the ecosystem deplens read, known after the first refresh. */
-  manifest?: string
 }
-
-const LOCKFILES = ['pnpm-lock.yaml', 'package-lock.json', 'uv.lock', 'Cargo.lock']
 
 let active: Active | undefined
 let output: vscode.OutputChannel
 let status: vscode.StatusBarItem
 let problems: vscode.DiagnosticCollection
 let view: vscode.TreeView<unknown>
+let changes: Changes
 const tree = new ProblemTree()
+const dependencyTree = new DependencyTree()
+const annotations = new Annotations()
 // Only the newest refresh is shown.
 let generation = 0
 let pending: NodeJS.Timeout | undefined
@@ -33,6 +36,10 @@ export function activate(context: vscode.ExtensionContext) {
   status.command = 'deplens.openDashboard'
   problems = vscode.languages.createDiagnosticCollection('deplens')
   view = vscode.window.createTreeView('deplens.problems', { treeDataProvider: tree })
+  changes = new Changes(async () => {
+    const session = await start(context)
+    return session && active ? { session, root: active.folder.uri } : undefined
+  })
   setStatus('stopped')
   status.show()
 
@@ -44,6 +51,19 @@ export function activate(context: vscode.ExtensionContext) {
     status,
     problems,
     view,
+    changes.register(),
+    registerMcp(
+      () => binaryPath(context),
+      (line) => output.appendLine(line),
+    ),
+    command('deplens.planChange', (problem?: Problem) => changes.plan(problem)),
+    command('deplens.showPlanDiff', () => changes.showDiff()),
+    command('deplens.explainUpgrade', () => changes.explain()),
+    command('deplens.sendToAI', (uri?: vscode.Uri, confirmed?: unknown) => changes.sendToAI(uri, confirmed)),
+    command('deplens.applyPlan', () => changes.apply()),
+    command('deplens.discardPlan', async () => changes.clear()),
+    annotations.register(),
+    vscode.window.registerTreeDataProvider('deplens.dependencies', dependencyTree),
     command('deplens.start', () => start(context)),
     command('deplens.stop', stop),
     command('deplens.restart', async () => {
@@ -62,19 +82,6 @@ export function activate(context: vscode.ExtensionContext) {
     }),
     command('deplens.openLocation', openLocation),
     command('deplens.showOutput', async () => output.show()),
-    vscode.languages.registerHoverProvider(
-      { scheme: 'file', pattern: '**/package.json' },
-      {
-        provideHover(document, position, token) {
-          const root = active?.folder.uri
-          // Another folder's manifest says nothing about this graph.
-          if (!root || vscode.workspace.getWorkspaceFolder(document.uri)?.uri.toString() !== root.toString()) return undefined
-          // The graph of a Python or Rust project says nothing about a package.json.
-          if (active?.manifest !== 'package.json') return undefined
-          return whyHover(() => active?.server.ready).provideHover(document, position, token)
-        },
-      },
-    ),
   )
 
   const folders = vscode.workspace.workspaceFolders ?? []
@@ -83,7 +90,7 @@ export function activate(context: vscode.ExtensionContext) {
     folders.length === 1 &&
     folder &&
     // The view or a command also activates the extension, lockfile or not.
-    LOCKFILES.some((file) => existsSync(join(folder.uri.fsPath, file))) &&
+    hasLockfile(folder) &&
     vscode.workspace.getConfiguration('deplens').get<boolean>('autoStart', true)
   ) {
     // Not asked for, so a failure goes to the output only.
@@ -104,12 +111,7 @@ async function start(context: vscode.ExtensionContext, folder?: vscode.Workspace
   if (active) return (active as Active).server.ready
   if (!folder) return undefined
 
-  const binary = findBinary({
-    configured: vscode.workspace.getConfiguration('deplens').get<string>('path', ''),
-    extensionDir: context.extensionPath,
-    path: process.env['PATH'],
-    platform: process.platform,
-  })
+  const binary = binaryPath(context)
   output.appendLine(`Starting ${binary} for ${folder.uri.fsPath}`)
   setStatus('starting')
 
@@ -145,6 +147,15 @@ async function start(context: vscode.ExtensionContext, folder?: vscode.Workspace
   }
 }
 
+function binaryPath(context: vscode.ExtensionContext): string {
+  return findBinary({
+    configured: vscode.workspace.getConfiguration('deplens').get<string>('path', ''),
+    extensionDir: context.extensionPath,
+    path: process.env['PATH'],
+    platform: process.platform,
+  })
+}
+
 async function stop(): Promise<void> {
   const current = active
   if (!current) return
@@ -161,7 +172,11 @@ function reset(): void {
   clearTimeout(pending)
   problems.clear()
   tree.show(undefined, [])
+  changes.clear()
   view.message = undefined
+  view.badge = undefined
+  dependencyTree.show(undefined)
+  annotations.show(undefined)
   setStatus('stopped')
 }
 
@@ -177,9 +192,17 @@ async function refresh(): Promise<void> {
   if (!current) return
   const mine = ++generation
   const read = async () => {
-    const data = await snapshot(await current.server.ready)
+    const session = await current.server.ready
+    const data = await snapshot(session)
     const groups = groupProblems(data)
-    return { data, groups, found: await diagnostics(current.folder.uri, groups) }
+    const details = await directDetails(session)
+    const model: Model = {
+      root: current.folder.uri,
+      session,
+      workspaces: workspaces(data.overview, [...details.values()], groups),
+      details,
+    }
+    return { data, groups, model, found: await diagnostics(current.folder.uri, groups) }
   }
   const result = await read().catch((error: unknown) => {
     // Stopping the server fails the requests in flight: nothing to report.
@@ -187,17 +210,31 @@ async function refresh(): Promise<void> {
     return undefined
   })
   if (!result || mine !== generation) return
-  const { data, groups, found } = result
+  const { data, groups, model, found } = result
 
-  current.manifest = data.overview.ecosystem.manifest
   problems.clear()
   problems.set(found)
   tree.show(current.folder.uri, groups)
+  dependencyTree.show(model)
+  annotations.show(model)
+  const warnings = groups.flatMap((g) => g.problems).filter((p) => p.severity === 'warning').length
+  view.badge = warnings > 0 ? { value: warnings, tooltip: `${warnings} dependency warnings` } : undefined
   view.message = data.overview.reloadError
     ? `Showing the last lockfile that could be read: ${data.overview.reloadError}`
     : groups.length === 0
       ? 'No problems found.'
       : undefined
+}
+
+/** The detail of every direct dependency, a few requests at a time. */
+async function directDetails(session: Session): Promise<Map<string, PackageDetail>> {
+  const names = [...new Set((await installedPackages(session)).filter((p) => p.direct).map((p) => p.name))]
+  const details = new Map<string, PackageDetail>()
+  for (let at = 0; at < names.length; at += 8) {
+    const some = await Promise.all(names.slice(at, at + 8).map((name) => packageDetail(session, name)))
+    for (const detail of some) details.set(detail.name, detail)
+  }
+  return details
 }
 
 async function pickFolder(): Promise<vscode.WorkspaceFolder | undefined> {
