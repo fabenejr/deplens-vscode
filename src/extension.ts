@@ -163,10 +163,18 @@ async function refresh(): Promise<void> {
   const current = active
   if (!current) return
   const mine = ++generation
-  const data = await snapshot(await current.server.ready)
-  const groups = groupProblems(data)
-  const found = await diagnostics(current.folder.uri, groups)
-  if (mine !== generation) return
+  const read = async () => {
+    const data = await snapshot(await current.server.ready)
+    const groups = groupProblems(data)
+    return { data, groups, found: await diagnostics(current.folder.uri, groups) }
+  }
+  const result = await read().catch((error: unknown) => {
+    // Stopping the server fails the requests in flight: nothing to report.
+    if (mine === generation) throw error
+    return undefined
+  })
+  if (!result || mine !== generation) return
+  const { data, groups, found } = result
 
   problems.clear()
   problems.set(found)
