@@ -19,6 +19,7 @@ First public preview, published as `fabenejr.deplens` with the display name "dep
 - Installed versions and problems inline in `package.json`, CodeLens above its sections, and the version of the import on the current line.
 - Plan a dependency change, read it in the diff editor and commit it on a new branch.
 - Explain an upgrade, showing what would be sent to the AI provider before anything is.
+- Choose the AI provider, model and server in the VS Code settings (`deplens.ai.*`) or with **deplens: Configure AI Provider…**. API keys are kept in the editor's secret storage and passed to deplens in its environment; **Set AI API Key…** and **Remove AI API Key…** manage them. The key of an OpenAI-compatible server is only sent to the address it was saved for.
 - `deplens mcp` registered as an MCP server in the editor. VS Code 1.101 or newer is needed.
 - A status bar item with the state of deplens and the number of warnings.
 - **deplens: Show Actions…**, a quick pick with every action, opened from the status bar or with `Ctrl+Alt+Shift+D` (`Cmd+Alt+Shift+D` on macOS).

@@ -149,3 +149,16 @@ test('does not retry for a flag it cannot leave out', async () => {
   await assert.rejects(server.ready, UnsupportedFlag).finally(server.stop)
   assert.deepEqual(dropped, [])
 })
+
+test('gives deplens the extra environment and nothing of it to the log', async () => {
+  const server = startServer({
+    command: process.execPath,
+    args: ['-e', `if (process.env.DEPLENS_TEST_KEY !== 'sk-secret') process.exit(3); ${announce}; ${forever}`],
+    cwd: process.cwd(),
+    env: { DEPLENS_TEST_KEY: 'sk-secret' },
+    log: (line) => assert.ok(!line.includes('sk-secret')),
+    onExit: () => {},
+  })
+  assert.deepEqual(await server.ready, { origin: session.url, token })
+  await server.stop()
+})

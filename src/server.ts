@@ -12,6 +12,8 @@ export interface StartOptions {
   command: string
   args: string[]
   cwd: string
+  /** Added to the environment of deplens, such as the AI key. Never logged. */
+  env?: Record<string, string>
   /** Receives the messages deplens writes to stderr, line by line. */
   log: (line: string) => void
   /** Called when the server stops on its own after it was ready. */
@@ -63,8 +65,13 @@ export function parseSession(line: string): Session {
 }
 
 /** Starts a deplens server and resolves `ready` once it prints its session. */
-export function startServer({ command, args, cwd, log, onExit, timeoutMs = 120_000 }: StartOptions): RunningServer {
-  const child = spawn(command, args, { cwd, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true })
+export function startServer({ command, args, cwd, env, log, onExit, timeoutMs = 120_000 }: StartOptions): RunningServer {
+  const child = spawn(command, args, {
+    cwd,
+    env: env ? { ...process.env, ...env } : process.env,
+    stdio: ['ignore', 'pipe', 'pipe'],
+    windowsHide: true,
+  })
   let stopping = false
   // 'close' also follows a failed spawn.
   const closed = new Promise<void>((resolve) => child.once('close', () => resolve()))

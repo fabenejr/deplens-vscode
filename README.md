@@ -65,7 +65,7 @@ When you choose **Apply** and confirm, deplens creates a branch, switches to it 
 
 ### Explain an upgrade
 
-**deplens: Explain Upgrade…** gathers changelog entries and type declaration changes between two versions from the registry and GitHub. An AI summary is optional: you see the exact payload first, and it is sent only if you choose **Send**. The AI provider and its key are configured in deplens (dashboard or `deplens auth`), never in the extension.
+**deplens: Explain Upgrade…** gathers changelog entries and type declaration changes between two versions from the registry and GitHub. An AI summary is optional: you see the exact payload first, and it is sent only if you choose **Send**. Choose the AI provider with **deplens: Configure AI Provider…**: Anthropic Claude, OpenAI, Google Gemini, OpenRouter, Ollama, any OpenAI-compatible server, or your ChatGPT plan. Its API key is kept in VS Code's secret storage (your system keychain) and given only to the deplens process, never written to settings or logs. Leave `deplens.ai.provider` empty to use the provider set up in the deplens dashboard or with `deplens auth`.
 
 ### Dashboard
 
@@ -104,6 +104,8 @@ Moving a version to the catalog is offered for pnpm only.
 | deplens: Show Planned Diff / Discard Plan | Opens the diff again, or forgets the plan |
 | deplens: Apply Planned Change… | Commits the plan on a new branch, after you confirm |
 | deplens: Explain Upgrade… | Shows what changes between the two versions |
+| deplens: Configure AI Provider… | Chooses the provider, model, server and API key for Explain Upgrade |
+| deplens: Set AI API Key… / Remove AI API Key… | Saves or forgets a provider's key in the editor's secret storage |
 | deplens: Show Output | Shows what deplens printed |
 | deplens: Open Settings | Opens the deplens settings |
 
@@ -117,6 +119,9 @@ Moving a version to the catalog is offered for pnpm only.
 | `deplens.codeLens` | `true` | Summary and actions above the dependencies |
 | `deplens.currentLine` | `true` | Version of the import on the current line |
 | `deplens.dashboard.openIn` | `editor` | Where Open Dashboard shows the dashboard: `editor` or `browser` |
+| `deplens.ai.provider` | empty | AI provider for Explain Upgrade; empty uses what deplens saved |
+| `deplens.ai.model` | empty | Model of that provider; empty uses its default |
+| `deplens.ai.baseUrl` | empty | Server of the `ollama` or `compatible` provider |
 
 When `deplens.path` is empty, the executable shipped with the extension is used, then the one on `PATH`. It must be deplens 0.2.0 or newer.
 
@@ -125,8 +130,9 @@ When `deplens.path` is empty, the executable shipped with the extension is used,
 - **Workspace Trust required.** The extension is disabled in untrusted workspaces, because deplens can run the project's package manager.
 - **Pinned executable.** `deplens.path` is machine-scoped, so a repository cannot change which binary runs.
 - **Loopback only, per-session token.** The extension accepts only a `127.0.0.1` address from deplens and authenticates every request with a random per-session token, which it never writes to its output and never follows across redirects.
-- **No telemetry.** The extension collects nothing. AI keys stay in deplens.
+- **No telemetry.** The extension collects nothing.
 - **AI is opt-in.** Explain Upgrade previews the exact payload; nothing goes to an AI provider until you choose **Send**.
+- **AI keys in the keychain.** Keys set in the extension live in VS Code's secret storage and reach deplens only through its environment. `deplens.ai.provider`, `deplens.ai.model` and `deplens.ai.baseUrl` are machine-scoped, so a repository cannot choose where your evidence and key go. The key of an OpenAI-compatible server is saved for that server only: change `deplens.ai.baseUrl` and the extension asks for a new one. With a key, `http` addresses are accepted only for this machine.
 - **Remote development.** deplens runs as a workspace extension, next to your code, in Remote - SSH, WSL, Dev Containers and Codespaces. The dashboard, in its editor tab (desktop app only) or in the browser, is reached through VS Code's port forwarding (`asExternalUri`).
 - **Verified binary.** The bundled `deplens` executable is checked against the release checksums and its build provenance is verified with `gh attestation verify` when the extension is packaged.
 - **Changes on a branch.** Applying a plan never touches your current branch: it commits on a new one, with your hooks, after you confirm.
