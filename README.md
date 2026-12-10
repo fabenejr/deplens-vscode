@@ -18,7 +18,7 @@ Diagnostics in manifests and the hover cover Node projects. Python and Rust proj
 
 ## Changing a dependency
 
-**deplens: Plan a Change…**, or the compare button on a problem, asks what to change and simulates it in a temporary copy. The manifests open in the diff editor, and the **deplens plan** view lists the files, the versions that move, the problems introduced and fixed, and the code that imports what changes. The lockfile is generated, so it has no diff.
+**deplens: Plan a Change…**, or the compare button on a problem, asks what to change and simulates it in a temporary copy. The manifests open in the diff editor, and the **Planned change** view lists the files, the versions that move, the problems introduced and fixed, and the code that imports what changes. The lockfile is generated, so it has no diff.
 
 Nothing is written until you choose **Apply** and confirm. deplens then creates a branch, switches to it and commits there. It needs a clean working tree, and does not install packages: run the command it gives you.
 
