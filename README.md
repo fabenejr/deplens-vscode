@@ -1,30 +1,38 @@
 # deplens — Dependency Insights for VS Code
 
-**Find version drift, duplicates and broken peers across your monorepo, then fix them on a branch you can review, without leaving the editor.**
+**See why every package is in your project, which versions are vulnerable, and what changing them would break. Then fix it on a branch you can review, without leaving the editor.**
 
-[![Visual Studio Marketplace version](https://img.shields.io/visual-studio-marketplace/v/fabenejr.deplens-insights?label=Marketplace)](https://marketplace.visualstudio.com/items?itemName=fabenejr.deplens-insights)
-[![Installs](https://img.shields.io/visual-studio-marketplace/i/fabenejr.deplens-insights)](https://marketplace.visualstudio.com/items?itemName=fabenejr.deplens-insights)
-[![Rating](https://img.shields.io/visual-studio-marketplace/r/fabenejr.deplens-insights)](https://marketplace.visualstudio.com/items?itemName=fabenejr.deplens-insights&ssr=false#review-details)
-[![Open VSX](https://img.shields.io/open-vsx/v/fabenejr/deplens?label=Open%20VSX)](https://open-vsx.org/extension/fabenejr/deplens-insights)
+[![Visual Studio Marketplace version](https://vsmarketplacebadges.dev/version-short/fabenejr.deplens-insights.svg)](https://marketplace.visualstudio.com/items?itemName=fabenejr.deplens-insights)
+[![Installs](https://vsmarketplacebadges.dev/installs-short/fabenejr.deplens-insights.svg)](https://marketplace.visualstudio.com/items?itemName=fabenejr.deplens-insights)
+[![Rating](https://vsmarketplacebadges.dev/rating-short/fabenejr.deplens-insights.svg)](https://marketplace.visualstudio.com/items?itemName=fabenejr.deplens-insights&ssr=false#review-details)
 [![CI](https://github.com/fabenejr/deplens-vscode/actions/workflows/ci.yml/badge.svg)](https://github.com/fabenejr/deplens-vscode/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/fabenejr/deplens-vscode/blob/main/LICENSE)
+[![pnpm | npm](https://img.shields.io/badge/Node.js-pnpm%20%7C%20npm-5FA04E?logo=nodedotjs&logoColor=white)](#supported-projects)
+[![uv](https://img.shields.io/badge/Python-uv-3776AB?logo=python&logoColor=white)](#supported-projects)
+[![Cargo](https://img.shields.io/badge/Rust-Cargo-000000?logo=rust&logoColor=white)](#supported-projects)
 
-deplens for VS Code brings the [deplens](https://github.com/fabenejr/deplens) engine into your editor: every dependency in `package.json` shows its installed version and problems, every import tells you what it resolves to, and every fix is planned in a sandbox and committed on its own Git branch. Version 0.1.0 is a preview.
+<p align="center"><img src="https://raw.githubusercontent.com/fabenejr/deplens-vscode/main/media/screenshots/overview.png" width="900" alt="VS Code with the deplens view listing 10 vulnerable packages next to a package.json annotated with them"></p>
 
-![The deplens view next to a package.json annotated with installed versions and problems](https://raw.githubusercontent.com/fabenejr/deplens-vscode/main/media/screenshots/overview.png)
+deplens for VS Code brings the [deplens](https://github.com/fabenejr/deplens) engine into your editor: every dependency in `package.json` shows its installed version and problems, every import tells you what it resolves to, and every fix is planned in a sandbox and committed on its own Git branch. The extension ships deplens 0.3.0, so there is nothing else to install. It is in preview.
 
-## Why deplens
+**Contents:** [Highlights](#highlights) · [Quick start](#quick-start) · [Tour](#tour) · [Features](#features) · [Settings](#settings) · [Commands](#commands) · [Security](#enterprise-and-security) · [FAQ](#faq-and-troubleshooting)
 
-- **Catch drift before it breaks a build.** See when workspaces of the same monorepo pin different versions of a package, when a package is installed at several versions, when a peer dependency is not satisfied, when a package is deprecated, and when code imports something it never declared.
-- **Know which installed versions are vulnerable.** Known security advisories from [OSV.dev](https://osv.dev) (free, no account), or from your own signed-in Snyk CLI, show on the dependency that is affected or that brings it in, with the version that fixes them and a plan to get there.
-- **Answers where the code is.** Installed versions and problems sit at the end of each dependency line, and a hover explains why a package is installed, in `package.json` and on the import itself.
-- **Safe changes, reviewed as a diff.** Updates, alignments, replacements and removals are simulated in a temporary copy first. Nothing is written until you confirm, and then the change lands as a commit on a new branch, with your Git hooks.
-- **Your code goes to AI only when you say so.** Explain Upgrade shows exactly what an AI provider would receive and sends nothing until you choose **Send**. The extension sends no telemetry.
-- **Local by design.** deplens runs on your machine, listens on loopback only and requires a per-session token.
+## Highlights
+
+| | |
+|---|---|
+| 🛡️ **Known vulnerabilities** | Advisories from [OSV.dev](https://osv.dev) (free, no account) or your signed-in Snyk CLI, with the version that fixes them |
+| 🔍 **Why is this installed?** | Every chain that pulls a package in, as a 2D or 3D graph |
+| ⚖️ **Version drift and peers** | Drift between workspaces, duplicates, broken peers, deprecations and undeclared imports |
+| ✍️ **Answers in the code** | Version and problems on each dependency line, hovers, diagnostics and CodeLens |
+| 🌿 **Safe changes** | Preview in a temporary copy, review the diff, commit on a new branch |
+| 🤖 **AI when you want it** | Explain upgrades with Claude, OpenAI, Gemini, OpenRouter, Ollama or any compatible server; you see the payload first |
+| 🔌 **MCP server** | Your AI assistant can ask the same questions |
+| 🔒 **Local by design** | Runs on your machine, loopback only, no telemetry |
 
 ## Quick start
 
-1. **Install** from the [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=fabenejr.deplens-insights), from [Open VSX](https://open-vsx.org/extension/fabenejr/deplens-insights), or from a terminal:
+1. **Install** from the [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=fabenejr.deplens-insights) or from a terminal:
 
    ```sh
    code --install-extension fabenejr.deplens-insights
@@ -35,6 +43,36 @@ deplens for VS Code brings the [deplens](https://github.com/fabenejr/deplens) en
 
 The platform packages ship the `deplens` executable, so there is nothing else to install. VS Code 1.101 or newer is required.
 
+## Tour
+
+### The dashboard, inside your editor
+
+It opens in an editor tab, next to your code. How much you chose, how much came along, and what needs attention.
+
+<p align="center"><img src="https://raw.githubusercontent.com/fabenejr/deplens-vscode/main/media/screenshots/dashboard.png" width="900" alt="The deplens dashboard in a VS Code tab: 4 packages chosen, 49 more came with them, and 10 vulnerable packages"></p>
+
+### Vulnerable packages and their fix
+
+Each advisory with its severity, the first fixed version, who brings the package in, and a button that plans the update.
+
+<p align="center"><img src="https://raw.githubusercontent.com/fabenejr/deplens-vscode/main/media/screenshots/vulnerabilities.png" width="900" alt="The list of vulnerable packages with severity, advisories and a button to plan each update"></p>
+
+### Why a package is there
+
+<p align="center"><img src="https://raw.githubusercontent.com/fabenejr/deplens-vscode/main/media/screenshots/package.png" width="900" alt="The package page for qs: the chains through express and body-parser that install it"></p>
+
+<p align="center"><img src="https://raw.githubusercontent.com/fabenejr/deplens-vscode/main/media/screenshots/graph-3d.gif" width="900" alt="The 3D chain graph turning and lighting up the paths to a package"></p>
+
+### Drift and peers across a monorepo
+
+<p align="center"><img src="https://raw.githubusercontent.com/fabenejr/deplens-vscode/main/media/screenshots/drift.png" width="900" alt="A pnpm monorepo with version drift, unmet peers and a deprecated package marked in package.json"></p>
+
+### Preview before anything changes
+
+The package manager resolves the change in a temporary copy. Nothing is written until you commit it on a new branch.
+
+<p align="center"><img src="https://raw.githubusercontent.com/fabenejr/deplens-vscode/main/media/screenshots/plan.png" width="900" alt="A preview of updating lodash: files, versions and the code that imports it"></p>
+
 ## Features
 
 ### In package.json and your source files
@@ -44,7 +82,7 @@ The platform packages ship the `deplens` executable, so there is nothing else to
 - The import on the current line says which version it resolves to.
 - Problems also appear as diagnostics in `package.json` and on the import lines, so they show in the Problems panel. Known vulnerabilities are warnings when high or critical, link to the advisory, and offer a quick fix that plans the update to the fixed version.
 
-![Hover on a dependency, with its problems, why it is installed and the actions](https://raw.githubusercontent.com/fabenejr/deplens-vscode/main/media/screenshots/hover.png)
+<p align="center"><img src="https://raw.githubusercontent.com/fabenejr/deplens-vscode/main/media/screenshots/hover.png" width="900" alt="Hover on lodash with its four advisories and the version that fixes them"></p>
 
 ### In the Activity Bar
 
@@ -133,6 +171,22 @@ Moving a version to the catalog is offered for pnpm only.
 
 When `deplens.path` is empty, the executable shipped with the extension is used, then the one on `PATH`. It must be deplens 0.2.0 or newer.
 
+A user `settings.json` with the common choices:
+
+```jsonc
+{
+  "deplens.autoStart": true,
+  "deplens.inlineAnnotations": true,
+  "deplens.codeLens": true,
+  "deplens.currentLine": true,
+  "deplens.dashboard.openIn": "editor", // or "browser"
+  "deplens.vulnerabilities.source": "osv", // "snyk" or "off"
+  "deplens.ai.provider": "anthropic" // empty: what deplens saved
+}
+```
+
+The API key is never a setting: run **deplens: Configure AI Provider…** and it is kept in your system keychain. `deplens.path`, `deplens.ai.*` and `deplens.vulnerabilities.source` can only be set in your user (or machine) settings, so a repository cannot change them.
+
 ## Enterprise and security
 
 - **Workspace Trust required.** The extension is disabled in untrusted workspaces, because deplens can run the project's package manager.
@@ -191,8 +245,8 @@ To build a platform package, download the deplens release named in `package.json
 
 ```sh
 npm run fetch-binary -- win32-x64
-npm run package -- --target win32-x64
-code --install-extension deplens-win32-x64-0.1.0.vsix
+npm run package -- --target win32-x64 --out deplens-insights-win32-x64-0.1.1.vsix
+code --install-extension deplens-insights-win32-x64-0.1.1.vsix
 ```
 
 ## License
