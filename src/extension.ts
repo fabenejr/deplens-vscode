@@ -122,10 +122,10 @@ export function activate(context: vscode.ExtensionContext) {
     command('deplens.showOutput', async () => output.show()),
     command('deplens.showMenu', showMenu),
     command('deplens.openSettings', async () => {
-      await vscode.commands.executeCommand('workbench.action.openSettings', '@ext:fabenejr.deplens')
+      await vscode.commands.executeCommand('workbench.action.openSettings', '@ext:fabenejr.deplens-insights')
     }),
     command('deplens.openWalkthrough', async () => {
-      await vscode.commands.executeCommand('workbench.action.openWalkthrough', 'fabenejr.deplens#deplens.gettingStarted', false)
+      await vscode.commands.executeCommand('workbench.action.openWalkthrough', 'fabenejr.deplens-insights#deplens.gettingStarted', false)
     }),
   )
 
