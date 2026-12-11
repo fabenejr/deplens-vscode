@@ -7,6 +7,7 @@
 [![Rating](https://vsmarketplacebadges.dev/rating-short/fabenejr.deplens-insights.svg)](https://marketplace.visualstudio.com/items?itemName=fabenejr.deplens-insights&ssr=false#review-details)
 [![CI](https://github.com/fabenejr/deplens-vscode/actions/workflows/ci.yml/badge.svg)](https://github.com/fabenejr/deplens-vscode/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/fabenejr/deplens-vscode/blob/main/LICENSE)
+[![Sponsor](https://img.shields.io/badge/sponsor-GitHub%20Sponsors-ea4aaa?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/fabenejr)
 [![pnpm | npm](https://img.shields.io/badge/Node.js-pnpm%20%7C%20npm-5FA04E?logo=nodedotjs&logoColor=white)](#supported-projects)
 [![uv](https://img.shields.io/badge/Python-uv-3776AB?logo=python&logoColor=white)](#supported-projects)
 [![Cargo](https://img.shields.io/badge/Rust-Cargo-000000?logo=rust&logoColor=white)](#supported-projects)

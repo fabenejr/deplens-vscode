@@ -63,6 +63,12 @@ Checklist:
 - [ ] Nothing new is sent off the machine without the user's consent, and no telemetry is added.
 - [ ] The session token is never logged or shown.
 
+`main` is protected: every change goes through a pull request, and it merges only when the `test` (Linux, macOS and Windows), `audit`, `contract` and CodeQL checks pass.
+
+## Releases
+
+Maintainers only. Bump `version` in `package.json`, add its section to `CHANGELOG.md`, merge, then tag `main` with `v<version>` and push the tag. The `package` workflow builds one VSIX per platform, creates the GitHub Release and publishes to the Marketplace with trusted publishing. Release tags cannot be moved or deleted.
+
 ## Reporting security issues
 
 Do not open a public issue. See [SECURITY.md](SECURITY.md).
