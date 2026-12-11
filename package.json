@@ -2,7 +2,7 @@
   "name": "deplens-insights",
   "displayName": "deplens — Dependency Insights",
   "description": "Find version drift, peer dependency issues, deprecated packages and undeclared imports, and plan safe upgrades for npm, pnpm, uv and Cargo projects.",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "preview": true,
   "publisher": "fabenejr",
   "author": {
@@ -312,7 +312,6 @@
           "order": 22,
           "format": "uri",
           "markdownDescription": "Server of the `ollama` or `compatible` provider, such as `https://llm.example.com/v1`. Needed by `compatible`, whose key is only sent to the server it was saved for; use https unless the server is on this machine. Cannot be set by a workspace, so a repository cannot send your key elsewhere."
-
         },
         "deplens.vulnerabilities.source": {
           "type": "string",

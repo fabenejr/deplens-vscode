@@ -33,6 +33,9 @@ SECURITY.md
 CODE_OF_CONDUCT.md
 SUPPORT.md
 
+# README images, loaded from GitHub
+media/screenshots/**
+
 # Build leftovers
 *.vsix
 *.log

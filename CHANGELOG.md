@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-10 (preview)
+
+### Changed
+
+- New README with a tour of the extension and the dashboard of deplens 0.3.0.
+- Smaller packages: the README images are no longer inside them.
+- Releases are published with trusted publishing, without stored tokens.
+
 ## [0.1.0] - 2026-12-10 (preview)
 
 First public preview, published as `fabenejr.deplens-insights` with the display name "deplens — Dependency Insights".
@@ -29,5 +37,6 @@ First public preview, published as `fabenejr.deplens-insights` with the display 
 - **Plan a Change** and a quick fix offer the update to the fixed version first, or the update of the dependency that brings a vulnerable package in. Explain Upgrade says, before anything is sent, which advisories the new version fixes.
 - `deplens.vulnerabilities.source` setting (`osv`, `snyk` or `off`), machine-scoped; changing it restarts deplens.
 
-[Unreleased]: https://github.com/fabenejr/deplens-vscode/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/fabenejr/deplens-vscode/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/fabenejr/deplens-vscode/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/fabenejr/deplens-vscode/releases/tag/v0.1.0
