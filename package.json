@@ -1,5 +1,5 @@
 {
-  "name": "deplens",
+  "name": "deplens-insights",
   "displayName": "deplens — Dependency Insights",
   "description": "Find version drift, peer dependency issues, deprecated packages and undeclared imports, and plan safe upgrades for npm, pnpm, uv and Cargo projects.",
   "version": "0.1.0",

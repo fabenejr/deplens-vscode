@@ -2,10 +2,10 @@
 
 **Find version drift, duplicates and broken peers across your monorepo, then fix them on a branch you can review, without leaving the editor.**
 
-[![Visual Studio Marketplace version](https://img.shields.io/visual-studio-marketplace/v/fabenejr.deplens?label=Marketplace)](https://marketplace.visualstudio.com/items?itemName=fabenejr.deplens)
-[![Installs](https://img.shields.io/visual-studio-marketplace/i/fabenejr.deplens)](https://marketplace.visualstudio.com/items?itemName=fabenejr.deplens)
-[![Rating](https://img.shields.io/visual-studio-marketplace/r/fabenejr.deplens)](https://marketplace.visualstudio.com/items?itemName=fabenejr.deplens&ssr=false#review-details)
-[![Open VSX](https://img.shields.io/open-vsx/v/fabenejr/deplens?label=Open%20VSX)](https://open-vsx.org/extension/fabenejr/deplens)
+[![Visual Studio Marketplace version](https://img.shields.io/visual-studio-marketplace/v/fabenejr.deplens-insights?label=Marketplace)](https://marketplace.visualstudio.com/items?itemName=fabenejr.deplens-insights)
+[![Installs](https://img.shields.io/visual-studio-marketplace/i/fabenejr.deplens-insights)](https://marketplace.visualstudio.com/items?itemName=fabenejr.deplens-insights)
+[![Rating](https://img.shields.io/visual-studio-marketplace/r/fabenejr.deplens-insights)](https://marketplace.visualstudio.com/items?itemName=fabenejr.deplens-insights&ssr=false#review-details)
+[![Open VSX](https://img.shields.io/open-vsx/v/fabenejr/deplens?label=Open%20VSX)](https://open-vsx.org/extension/fabenejr/deplens-insights)
 [![CI](https://github.com/fabenejr/deplens-vscode/actions/workflows/ci.yml/badge.svg)](https://github.com/fabenejr/deplens-vscode/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/fabenejr/deplens-vscode/blob/main/LICENSE)
 
@@ -24,10 +24,10 @@ deplens for VS Code brings the [deplens](https://github.com/fabenejr/deplens) en
 
 ## Quick start
 
-1. **Install** from the [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=fabenejr.deplens), from [Open VSX](https://open-vsx.org/extension/fabenejr/deplens), or from a terminal:
+1. **Install** from the [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=fabenejr.deplens-insights), from [Open VSX](https://open-vsx.org/extension/fabenejr/deplens-insights), or from a terminal:
 
    ```sh
-   code --install-extension fabenejr.deplens
+   code --install-extension fabenejr.deplens-insights
    ```
 
 2. **Open a folder** with `pnpm-lock.yaml`, `package-lock.json`, `uv.lock` or `Cargo.lock` at its root, and trust the workspace.
